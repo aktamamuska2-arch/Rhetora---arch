@@ -68,4 +68,18 @@
 - **Keputusan:** Alur evaluasi → rekonsiliasi → pembaruan diagnostic graph → hipotesis akar masalah → intervensi adaptif → evaluasi ulang dikoordinasikan oleh `lib/graph/orchestrator.ts` dengan status alur eksplisit dan batas langkah deterministik.
 - **Alasan:** Lebih mudah diuji, diamati, diprediksi, dan tahan terhadap kegagalan penyedia AI dibanding rantai agen otonom yang tidak terbatas.
 
+## D18 — Pembaruan Ontologi Kanonikal v1.1.0 Sesuai IELTS Resmi (V1.3)
+- **Keputusan:** Memisahkan `dim:reading_raw_outcome` (`official_outcome`, skor mentah 0–40 → estimasi band) dari `dim:reading_precision` (`internal_diagnostic`, bukan rubrik resmi IELTS), serta memisahkan `dim:writing_task_achievement` (`task_1`) dari `dim:writing_task_response` (`task_2`) dengan `LEGACY_ENTITY_ID_MAP` untuk kompatibilitas bukti lama.
+- **Alasan:** Mencegah klaim tak akurat bahwa Reading memiliki kriteria rubrik analitik resmi seperti Writing atau mencampur Task Achievement dan Task Response.
 
+## D19 — Integritas Bukti Proposal, Confidence Eksplisit & Batas Promosi Maintainer (V1.3)
+- **Keputusan:** Seluruh `supportingEvidenceIds` wajib diverifikasi terhadap `EvidenceRecord` nyata (bukan sintetis dan relevan dengan kompetensi target), konteks unik diturunkan dari record terverifikasi, `confidence` kosong ditolak (`missing`), asal usulan (`source`) dipisah dari `reviewProvenance`, dan `validated` hanya menghasilkan artefak JSON kandidat integrasi maintainer (`buildCanonicalIntegrationCandidate`).
+- **Alasan:** Menghilangkan celah placeholder sintetis dan memastikan tidak ada mutasi otonom pada ontologi kanonikal saat runtime.
+
+## D20 — Pemisahan `cross_context_consistent` vs `transfer_verified` & Rehidrasi Aman (V1.3)
+- **Keputusan:** Performa kuat lintas ≥2 konteks tanpa intervensi diklasifikasikan sebagai `cross_context_consistent`; status `transfer_verified` dicadangkan khusus untuk intervensi dengan baseline valid, ≥2 bukti pasca-intervensi, skor kuat pada konteks baru (≥0.75), dan tanpa kegagalan kontradiktif terbaru. Saat rehidrasi IndexedDB, `history` historis dan `interventions` dipertahankan sementara estimasi saat ini dihitung ulang dari bukti terdeduplikasi.
+- **Alasan:** Mencegah klaim transfer belajar prematur dan menjaga integritas riwayat dari duplikasi maupun cache usang.
+
+## D21 — Eskalasi Diagnostik Selektif & Integrasi Reading Satu Orkestrator (V1.3)
+- **Keputusan:** Evaluasi deterministik tetap berjalan lokal setelah setiap jawaban tanpa memanggil AI otomatis. Eskalasi ke `/api/diagnostic/analyze` hanya terjadi lewat permintaan eksplisit atau saat `evaluateDiagnosticTrigger()` mendeteksi pola kesalahan berulang/konflik sinyal, melalui orkestrator yang sama (`runDiagnosticCycle`) untuk `live_learner_activity` dan `lab_simulation`.
+- **Alasan:** Menjaga kecepatan, menekan biaya panggilan model, menghindari label kelemahan permanen dari satu kesalahan tunggal, dan menjamin degradasi anggun saat model opsional tidak tersedia.

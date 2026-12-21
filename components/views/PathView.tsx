@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Check, ChevronDown, ChevronUp, Lock, PenLine } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Layers, Lock, PenLine } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useRhetora } from '@/components/AppContext';
 import {
@@ -13,6 +13,10 @@ import {
   STAGE_1_CHAPTERS,
 } from '@/lib/rhetora/curriculum';
 import { ProgressRing } from '@/components/ProgressRing';
+import {
+  buildAllStageQuestionGroups,
+  hydrateOrderedQuestionGroups,
+} from '@/lib/learning';
 import type { LessonType } from '@/lib/rhetora/types';
 
 const LESSON_TYPES: LessonType[] = [
@@ -22,10 +26,42 @@ const LESSON_TYPES: LessonType[] = [
   'mastery_challenge',
 ];
 
+const LEARNING_STATE_LABELS = {
+  focus: 'Focus',
+  consolidation: 'Consolidation',
+  retention: 'Long-Term Retention',
+} as const;
+
 export function PathView() {
-  const { lessonProgress, skills } = useRhetora();
+  const {
+    lessonProgress,
+    skills,
+    passages,
+    questions,
+    attempts,
+    retentionSchedule,
+    activeLearnerId,
+  } = useRhetora();
   const [expandedId, setExpandedId] = useState<string>('ch01');
   const [showRoadmap, setShowRoadmap] = useState(false);
+
+  const groupsByChapter = useMemo(() => {
+    const defs = buildAllStageQuestionGroups(STAGE_1_CHAPTERS, questions, passages);
+    const hydrated = hydrateOrderedQuestionGroups(
+      defs,
+      questions,
+      attempts,
+      retentionSchedule,
+      activeLearnerId
+    );
+    const map = new Map<string, typeof hydrated>();
+    for (const grp of hydrated) {
+      const list = map.get(grp.definition.chapterId) ?? [];
+      list.push(grp);
+      map.set(grp.definition.chapterId, list);
+    }
+    return map;
+  }, [activeLearnerId, attempts, passages, questions, retentionSchedule]);
 
   return (
     <motion.div
@@ -43,8 +79,11 @@ export function PathView() {
             Jalur Belajar Rhetora
           </h1>
           <p className="text-sm text-[var(--ink-secondary)] mt-2 max-w-2xl leading-relaxed">
-            Stage I (Chapter 01–08) aktif sepenuhnya dengan 4 tipe pelajaran per chapter.
-            Anda dapat mengikuti urutan yang disarankan atau langsung membuka latihan sesuai kebutuhan.
+            Stage I (Chapter 01–08) aktif sepenuhnya dengan susunan deterministik{' '}
+            <span className="font-medium text-[var(--ink)]">
+              Chapter → Kompetensi → Question Group → Soal Terurut
+            </span>
+            . Soal tidak pernah diacak tanpa konteks.
           </p>
         </div>
 
@@ -76,6 +115,7 @@ export function PathView() {
             const masteredSkills = ch.skillIds.filter((sid) =>
               skills.some((s) => s.skillId === sid && s.state === 'MASTERED')
             ).length;
+            const chapterGroups = groupsByChapter.get(ch.id) ?? [];
 
             return (
               <article
@@ -97,6 +137,8 @@ export function PathView() {
                         <span>{ch.targetCefr}</span>
                         <span aria-hidden="true">·</span>
                         <span>Kesulitan {ch.estimatedDifficulty}/5</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono-num">{chapterGroups.length} Question Groups</span>
                         <span aria-hidden="true">·</span>
                         <span className="font-mono-num">{doneCount}/4 pelajaran</span>
                         {masteredSkills > 0 && (
@@ -163,6 +205,52 @@ export function PathView() {
                         )}
                       </div>
                     </div>
+
+                    {/* Ordered Question Groups inside Chapter */}
+                    {chapterGroups.length > 0 && (
+                      <div className="flex flex-col gap-2.5">
+                        <div className="flex items-center gap-2 text-xs font-semibold text-[var(--ink)]">
+                          <Layers className="w-3.5 h-3.5 text-[var(--accent)]" aria-hidden="true" />
+                          <span>Urutan Question Groups (Tipe Soal Terpisah &amp; Terstruktur)</span>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          {chapterGroups.map((grp) => (
+                            <div
+                              key={grp.definition.id}
+                              className="bg-[var(--surface)] border border-[var(--border)] rounded-lg p-4 flex flex-col justify-between gap-2.5"
+                            >
+                              <div className="flex items-center justify-between gap-2 text-[11px]">
+                                <span className="font-mono-num font-semibold text-[var(--accent)]">
+                                  Group 0{grp.definition.groupSequence} · {grp.questions.length} soal
+                                </span>
+                                <span className="font-medium text-[var(--ink-secondary)]">
+                                  Fase: {LEARNING_STATE_LABELS[grp.learnerState]}
+                                </span>
+                              </div>
+                              <div>
+                                <p className="text-sm font-semibold text-[var(--ink)]">
+                                  {grp.definition.title}
+                                </p>
+                                <p className="text-xs text-[var(--ink-secondary)] mt-1 leading-relaxed">
+                                  {grp.definition.pedagogicalPurpose}
+                                </p>
+                              </div>
+                              <div className="flex items-center justify-between gap-2 pt-1 border-t border-[var(--border)] text-xs">
+                                <span className="text-[11px] text-[var(--ink-muted)] truncate">
+                                  {grp.definition.passageIds.length} teks · urutan tetap
+                                </span>
+                                <Link
+                                  href={`/lesson/${ch.id}/guided_practice?groupId=${grp.definition.id}`}
+                                  className="font-semibold text-[var(--accent)] hover:underline whitespace-nowrap shrink-0"
+                                >
+                                  Latih Group ini →
+                                </Link>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
 
                     {/* 4 Lesson Types Grid */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -256,7 +344,7 @@ export function PathView() {
               </span>
             </div>
             <p className="text-xs text-[var(--ink-secondary)] mb-4 max-w-3xl leading-relaxed">
-              Jalur Writing (Task 1 & Task 2) merupakan bagian kanonikal dari ROADMAP.md dan akan
+              Jalur Writing (Task 1 &amp; Task 2) merupakan bagian kanonikal dari ROADMAP.md dan akan
               diimplementasikan pada fase mendatang lengkap dengan evaluator rubrik IELTS berbasis bukti tekstual.
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">

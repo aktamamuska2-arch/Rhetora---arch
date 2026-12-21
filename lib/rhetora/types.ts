@@ -188,6 +188,10 @@ export interface EvaluationResult {
 
 export interface AttemptRecord {
   id: string;
+  learnerId?: string;
+  groupId?: string;
+  activityId?: string;
+  passageVersion?: string;
   questionId: string;
   passageId: string;
   chapterId: string;
@@ -199,6 +203,8 @@ export interface AttemptRecord {
   correct: boolean;
   score: number;
   usedHint: boolean;
+  assistanceUsed?: boolean;
+  attemptNumber?: number;
   responseTimeMs: number;
   errorCategory?: ErrorCategory;
   timestamp: string;
@@ -281,12 +287,7 @@ export interface AISettingsPersisted {
   enabledProviders: Record<AIProviderId, boolean>;
   customBaseUrl: string;
   defaultProvider: AIProviderId;
-}
-
-export interface SessionProviderCredentials {
-  openai?: string;
-  anthropic?: string;
-  custom_openai?: string;
+  failoverModels?: Partial<Record<AIProviderId, string[]>>;
 }
 
 export interface GenerationParams {

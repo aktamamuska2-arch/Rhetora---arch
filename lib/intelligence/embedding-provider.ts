@@ -1,5 +1,10 @@
 import { GoogleGenAI } from '@google/genai';
 import {
+  getServerGeminiKeys,
+  sharedGeminiPool,
+  type PoolFailureKind,
+} from '@/lib/ai/gemini-pool';
+import {
   computeContentHash,
   EMBEDDING_MAX_INPUT_TOKENS,
   formatEmbeddingInput,
@@ -25,21 +30,10 @@ const EMBEDDING_API_VERSION = 'v1beta';
 const DEFAULT_EMBED_TIMEOUT_MS = 30_000;
 
 function isGeminiKeyPresent(): boolean {
-  const key = process.env.GEMINI_API_KEY?.trim();
-  return Boolean(key && key.length > 5 && key !== 'MY_GEMINI_API_KEY');
+  return getServerGeminiKeys().length > 0;
 }
 
-function createEmbeddingClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
-    throw new IntelligenceError({
-      code: 'MISSING_KEY',
-      status: 400,
-      service: 'embedding',
-      message:
-        'GEMINI_API_KEY belum tersedia di server. Tetapkan kunci melalui Settings > Secrets untuk memakai Gemini Embedding 2.',
-    });
-  }
+function createEmbeddingClient(apiKey: string): GoogleGenAI {
   return new GoogleGenAI({
     apiKey,
     apiVersion: EMBEDDING_API_VERSION,
@@ -49,6 +43,24 @@ function createEmbeddingClient(): GoogleGenAI {
       },
     },
   });
+}
+
+function classifyEmbeddingPoolError(err: unknown): { kind: PoolFailureKind; message: string } {
+  const raw = err instanceof Error ? err.message : String(err);
+  const lower = raw.toLowerCase();
+  if (lower.includes('429') || lower.includes('resource_exhausted') || lower.includes('rate limit')) {
+    return { kind: 'rate_limit', message: raw };
+  }
+  if (lower.includes('api_key_invalid') || lower.includes('401') || lower.includes('permission_denied')) {
+    return { kind: 'invalid_key', message: raw };
+  }
+  if (lower.includes('403') || lower.includes('404') || lower.includes('not found')) {
+    return { kind: 'model_access', message: raw };
+  }
+  if (lower.includes('timeout') || lower.includes('aborted') || lower.includes('503') || lower.includes('500')) {
+    return { kind: 'transient', message: raw };
+  }
+  return { kind: 'fatal', message: raw };
 }
 
 function normalizeEmbeddingError(err: unknown): IntelligenceError {
@@ -148,64 +160,64 @@ export class GeminiEmbedding2Provider implements EmbeddingProvider {
       });
     }
 
-    const guarded = guardEmbeddingLength(formattedInput);
-    const ai = createEmbeddingClient();
-    const started = Date.now();
-    let lastError: IntelligenceError | null = null;
-
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const res = await withTimeout(
-          ai.models.embedContent({
-            model: this.model,
-            contents: guarded.text,
-            config: {
-              outputDimensionality: dimensions,
-            },
-          }),
-          DEFAULT_EMBED_TIMEOUT_MS
-        );
-
-        const rawValues = res.embeddings?.[0]?.values;
-        const validation = validateVectorValues(rawValues, dimensions);
-        if (!validation.valid || !rawValues) {
-          throw new IntelligenceError({
-            code: 'DIMENSION_MISMATCH',
-            status: 502,
-            service: 'embedding',
-            message: validation.reason ?? 'Embedding yang diterima tidak valid.',
-          });
-        }
-
-        return {
-          vector: rawValues,
-          dimensions: rawValues.length,
-          model: this.model,
-          contentHash: computeContentHash(originalHashSource),
-          estimatedTokens: guarded.estimatedTokens,
-          truncatedWarning: guarded.truncatedWarning,
-          latencyMs: Date.now() - started,
-        };
-      } catch (err) {
-        const normalized = normalizeEmbeddingError(err);
-        lastError = normalized;
-        if (attempt === 0 && (normalized.code === 'RATE_LIMITED' || normalized.code === 'UPSTREAM_ERROR')) {
-          await new Promise((r) => setTimeout(r, 500));
-          continue;
-        }
-        throw normalized;
-      }
+    const keys = getServerGeminiKeys();
+    if (keys.length === 0) {
+      throw new IntelligenceError({
+        code: 'MISSING_KEY',
+        status: 400,
+        service: 'embedding',
+        message:
+          'GEMINI_API_KEY belum tersedia di server. Tetapkan kunci melalui Settings > Secrets untuk memakai Gemini Embedding 2.',
+      });
     }
 
-    throw (
-      lastError ??
-      new IntelligenceError({
-        code: 'UPSTREAM_ERROR',
-        status: 502,
-        service: 'embedding',
-        message: 'Embedding gagal tanpa detail tambahan.',
-      })
-    );
+    const guarded = guardEmbeddingLength(formattedInput);
+    const started = Date.now();
+
+    try {
+      const poolRes = await sharedGeminiPool.execute({
+        keys,
+        models: [this.model],
+        classifyError: classifyEmbeddingPoolError,
+        run: async (keyEntry) => {
+          const ai = createEmbeddingClient(keyEntry.apiKey);
+          const res = await withTimeout(
+            ai.models.embedContent({
+              model: this.model,
+              contents: guarded.text,
+              config: {
+                outputDimensionality: dimensions,
+              },
+            }),
+            DEFAULT_EMBED_TIMEOUT_MS
+          );
+
+          const rawValues = res.embeddings?.[0]?.values;
+          const validation = validateVectorValues(rawValues, dimensions);
+          if (!validation.valid || !rawValues) {
+            throw new IntelligenceError({
+              code: 'DIMENSION_MISMATCH',
+              status: 502,
+              service: 'embedding',
+              message: validation.reason ?? 'Embedding yang diterima tidak valid.',
+            });
+          }
+          return rawValues;
+        },
+      });
+
+      return {
+        vector: poolRes.value,
+        dimensions: poolRes.value.length,
+        model: this.model,
+        contentHash: computeContentHash(originalHashSource),
+        estimatedTokens: guarded.estimatedTokens,
+        truncatedWarning: guarded.truncatedWarning,
+        latencyMs: Date.now() - started,
+      };
+    } catch (err) {
+      throw normalizeEmbeddingError(err);
+    }
   }
 
   async embedDocument(
@@ -272,8 +284,18 @@ export class GeminiEmbedding2Provider implements EmbeddingProvider {
       });
     }
 
+    const keys = getServerGeminiKeys();
+    if (keys.length === 0) {
+      throw new IntelligenceError({
+        code: 'MISSING_KEY',
+        status: 400,
+        service: 'embedding',
+        message:
+          'GEMINI_API_KEY belum tersedia di server. Tetapkan kunci melalui Settings > Secrets untuk memakai Gemini Embedding 2.',
+      });
+    }
+
     const started = Date.now();
-    const ai = createEmbeddingClient();
     const prepared = items.map((item) => {
       const formatted = formatEmbeddingInput(taskFormat, item.text, item.title);
       const guarded = guardEmbeddingLength(formatted);
@@ -284,30 +306,40 @@ export class GeminiEmbedding2Provider implements EmbeddingProvider {
     });
 
     try {
-      const res = await withTimeout(
-        ai.models.embedContent({
-          model: this.model,
-          contents: prepared.map((p) => ({
-            role: 'user',
-            parts: [{ text: p.text }],
-          })),
-          config: {
-            outputDimensionality: dimensions,
-          },
-        }),
-        DEFAULT_EMBED_TIMEOUT_MS
-      );
+      const poolRes = await sharedGeminiPool.execute({
+        keys,
+        models: [this.model],
+        classifyError: classifyEmbeddingPoolError,
+        run: async (keyEntry) => {
+          const ai = createEmbeddingClient(keyEntry.apiKey);
+          const res = await withTimeout(
+            ai.models.embedContent({
+              model: this.model,
+              contents: prepared.map((p) => ({
+                role: 'user',
+                parts: [{ text: p.text }],
+              })),
+              config: {
+                outputDimensionality: dimensions,
+              },
+            }),
+            DEFAULT_EMBED_TIMEOUT_MS
+          );
 
-      const embeddings = res.embeddings ?? [];
-      if (embeddings.length !== prepared.length) {
-        throw new IntelligenceError({
-          code: 'UPSTREAM_ERROR',
-          status: 502,
-          service: 'embedding',
-          message: `Jumlah embedding tidak cocok: diterima ${embeddings.length}, diharapkan ${prepared.length}.`,
-        });
-      }
+          const embeddings = res.embeddings ?? [];
+          if (embeddings.length !== prepared.length) {
+            throw new IntelligenceError({
+              code: 'UPSTREAM_ERROR',
+              status: 502,
+              service: 'embedding',
+              message: `Jumlah embedding tidak cocok: diterima ${embeddings.length}, diharapkan ${prepared.length}.`,
+            });
+          }
+          return embeddings;
+        },
+      });
 
+      const embeddings = poolRes.value;
       const elapsed = Date.now() - started;
       const vectors: EmbeddingVectorResult[] = embeddings.map((emb, i) => {
         const vals = emb.values ?? [];

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Clock, CheckCircle2, XCircle } from 'lucide-react';
+import { Clock, CheckCircle2, Layers, XCircle } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useRhetora } from '@/components/AppContext';
 import { buildTimedMockPack } from '@/lib/rhetora/lesson-builder';
@@ -106,6 +106,10 @@ export function TimedTestView() {
     ? pack.passages.find((p) => p.id === currentQuestion.passageId)
     : pack.passages[0];
 
+  const currentGroup = currentQuestion
+    ? pack.questionGroups.find((g) => g.questions.some((q) => q.id === currentQuestion.id))
+    : undefined;
+
   const answeredCount = pack.questions.filter((q) => isResponseReady(q, answers[q.id])).length;
 
   return (
@@ -126,8 +130,8 @@ export function TimedTestView() {
             </h1>
             <p className="text-sm text-[var(--ink-secondary)] mt-2 max-w-2xl leading-relaxed">
               Simulasi bergaya IELTS Academic Reading menggunakan 3 passage tervalidasi dari
-              domain berbeda. Target format ujian resmi adalah 3 bagian, 40 soal, 60 menit;
-              paket simulasi ini jelas ditandai sebagai materi latihan orisinal.
+              domain berbeda. Setiap passage disusun ke dalam Question Group berlabel yang
+              terurut rapi, bukan campuran soal acak.
             </p>
           </header>
 
@@ -142,12 +146,14 @@ export function TimedTestView() {
                   onClick={() => setPackSeed((s) => s + 1)}
                   className="text-xs font-medium text-[var(--accent)] hover:underline whitespace-nowrap"
                 >
-                  Acak paket passage
+                  Ganti paket passage
                 </button>
               </div>
 
               <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--ink-muted)] font-mono-num">
                 <span>{pack.passages.length} passage</span>
+                <span aria-hidden="true">·</span>
+                <span>{pack.questionGroups.length} Question Groups</span>
                 <span aria-hidden="true">·</span>
                 <span>{pack.questions.length} soal</span>
                 <span aria-hidden="true">·</span>
@@ -155,17 +161,27 @@ export function TimedTestView() {
               </div>
 
               <div className="divide-y divide-[var(--border)] text-sm">
-                {pack.passages.map((p, idx) => (
-                  <div key={p.id} className="py-3 flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-xs text-[var(--ink-muted)]">Bagian {idx + 1} · {p.cefrTarget}</p>
-                      <p className="font-medium text-[var(--ink)] truncate">{p.title}</p>
+                {pack.passages.map((p, idx) => {
+                  const secs = pack.questionGroups.filter((g) => g.passageId === p.id);
+                  return (
+                    <div key={p.id} className="py-3 flex flex-col gap-1">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-xs text-[var(--ink-muted)]">
+                            Passage {idx + 1} · {p.cefrTarget}
+                          </p>
+                          <p className="font-medium text-[var(--ink)] truncate">{p.title}</p>
+                        </div>
+                        <span className="font-mono-num text-xs text-[var(--ink-muted)] shrink-0">
+                          {p.wordCount} kata
+                        </span>
+                      </div>
+                      <p className="text-xs text-[var(--ink-secondary)]">
+                        {secs.map((s) => `${s.exerciseTypeLabel} (${s.questions.length})`).join(' · ')}
+                      </p>
                     </div>
-                    <span className="font-mono-num text-xs text-[var(--ink-muted)] shrink-0">
-                      {p.wordCount} kata
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               <div className="pt-2">
@@ -235,7 +251,7 @@ export function TimedTestView() {
                 onClick={() => void finishTest()}
                 className="px-4 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white dark:text-slate-950 text-xs font-semibold"
               >
-                Selesai & Nilai
+                Selesai &amp; Nilai
               </button>
             </div>
           </div>
@@ -261,12 +277,17 @@ export function TimedTestView() {
 
             <div className="lg:col-span-5 flex flex-col gap-4">
               <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-5 flex flex-col gap-4">
-                <div className="text-xs text-[var(--ink-muted)] flex items-center justify-between">
-                  <span>
-                    Soal {activeIndex + 1}/{pack.questions.length} ·{' '}
-                    {EXERCISE_TYPE_LABELS[currentQuestion.type]}
-                  </span>
-                </div>
+                {currentGroup && (
+                  <div className="border-b border-[var(--border)] pb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--accent)]">
+                      <Layers className="w-3.5 h-3.5" aria-hidden="true" />
+                      {currentGroup.sectionLabel} · {currentGroup.exerciseTypeLabel}
+                    </span>
+                    <span className="font-mono-num text-[var(--ink-muted)]">
+                      Soal {activeIndex + 1}/{pack.questions.length}
+                    </span>
+                  </div>
+                )}
                 <h2 className="text-base font-semibold text-[var(--ink)] leading-relaxed">
                   {currentQuestion.prompt}
                 </h2>
@@ -300,29 +321,39 @@ export function TimedTestView() {
                 </div>
               </div>
 
-              <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-4">
-                <p className="text-xs text-[var(--ink-muted)] mb-2.5">Navigasi Nomor Soal</p>
-                <div className="grid grid-cols-6 sm:grid-cols-10 gap-1.5">
-                  {pack.questions.map((q, idx) => {
-                    const done = isResponseReady(q, answers[q.id]);
-                    const active = idx === activeIndex;
-                    return (
-                      <button
-                        key={q.id}
-                        type="button"
-                        onClick={() => setActiveIndex(idx)}
-                        className={`h-8 rounded text-xs font-mono-num font-medium transition-colors ${
-                          active
-                            ? 'bg-[var(--accent)] text-white dark:text-slate-950'
-                            : done
-                              ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                              : 'bg-[var(--surface-muted)] text-[var(--ink-secondary)] hover:bg-[var(--border)]'
-                        }`}
-                      >
-                        {idx + 1}
-                      </button>
-                    );
-                  })}
+              <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-4 flex flex-col gap-3">
+                <p className="text-xs text-[var(--ink-muted)]">Navigasi Per Question Group</p>
+                <div className="flex flex-col gap-3">
+                  {pack.questionGroups.map((grp) => (
+                    <div key={grp.id} className="flex flex-col gap-1.5">
+                      <p className="text-[11px] font-medium text-[var(--ink-secondary)]">
+                        {grp.sectionLabel} · {grp.exerciseTypeLabel}
+                      </p>
+                      <div className="grid grid-cols-6 sm:grid-cols-10 gap-1.5">
+                        {grp.questions.map((q) => {
+                          const idx = pack.questions.findIndex((item) => item.id === q.id);
+                          const done = isResponseReady(q, answers[q.id]);
+                          const active = idx === activeIndex;
+                          return (
+                            <button
+                              key={q.id}
+                              type="button"
+                              onClick={() => setActiveIndex(idx)}
+                              className={`h-8 rounded text-xs font-mono-num font-medium transition-colors ${
+                                active
+                                  ? 'bg-[var(--accent)] text-white dark:text-slate-950'
+                                  : done
+                                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                                    : 'bg-[var(--surface-muted)] text-[var(--ink-secondary)] hover:bg-[var(--border)]'
+                              }`}
+                            >
+                              {idx + 1}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>

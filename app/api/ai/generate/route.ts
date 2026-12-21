@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { AIGatewayError, type GenerateApiRequest, type QualityReviewResult } from '@/lib/ai/types';
 import { extractJsonFromText, invokeAIProvider } from '@/lib/ai/gateway';
+import { resolveGeminiModelForTask } from '@/lib/ai/gemini-pool';
 import { AI_REVIEW_SCHEMA, GENERATED_CONTENT_SCHEMA } from '@/lib/ai/schemas';
 import { getChapterById, getDomainById } from '@/lib/rhetora/curriculum';
 import { countWords } from '@/lib/rhetora/evaluation';
@@ -157,10 +158,27 @@ Rules:
 - Target Passage Length: ~${passageWordCount} words (4 paragraphs A-D, or 5 paragraphs A-E if >= 480 words)
 ${params.customInstructions ? `- Additional user instructions: ${params.customInstructions}` : ''}`;
 
+    const genProvider = body.provider || 'custom_openai';
+    const resolvedGenModel =
+      genProvider === 'gemini'
+        ? String(
+            resolveGeminiModelForTask(body.model, 'medium', {
+              difficulty: params.difficulty,
+              cefrTarget: params.cefrTarget,
+              questionCount,
+              passageWordCount,
+            })
+          )
+        : body.model === 'auto'
+          ? ''
+          : body.model || '';
+
     const aiRes = await invokeAIProvider({
-      provider: body.provider || 'gemini',
-      model: body.model || 'gemini-helium',
-      apiKey: body.apiKey,
+      provider: genProvider,
+      model: resolvedGenModel,
+      fallbackModels: body.fallbackModels,
+      taskWeight: resolvedGenModel === 'gemini-4-hydrogen' ? 'heavy' : 'medium',
+      allowModelFallback: true,
       customBaseUrl: body.customBaseUrl,
       systemInstruction,
       prompt,
@@ -222,13 +240,31 @@ ${params.customInstructions ? `- Additional user instructions: ${params.customIn
 
     let reviewRan = false;
     let reviewSummary: string | undefined;
+    let validatorModelUsed: string | undefined;
+    let validatorSlotUsed: number | undefined;
+    let totalFailovers = aiRes.failovers ?? 0;
 
     if (params.runAiReview && approvedQuestions.length > 0 && batch.passageValidation.valid) {
       try {
+        const valProvider = body.validatorProvider || body.provider || 'custom_openai';
+        const resolvedValModel =
+          valProvider === 'gemini'
+            ? String(
+                resolveGeminiModelForTask(
+                  body.validatorModel || 'gemini-3.5-flash-lite',
+                  'light'
+                )
+              )
+            : body.validatorModel === 'auto'
+              ? ''
+              : body.validatorModel || '';
+
         const reviewRes = await invokeAIProvider({
-          provider: body.validatorProvider || body.provider || 'gemini',
-          model: body.validatorModel || body.model || 'gemini-helium',
-          apiKey: body.validatorApiKey ?? body.apiKey,
+          provider: valProvider,
+          model: resolvedValModel,
+          fallbackModels: body.validatorFallbackModels ?? body.fallbackModels,
+          taskWeight: 'light',
+          allowModelFallback: true,
           customBaseUrl: body.customBaseUrl,
           systemInstruction:
             'You are an independent IELTS Reading quality auditor. Flag any question that is ambiguous, unsupported by the passage, confuses FALSE with NOT GIVEN, or has multiple correct options. Respond briefly in Bahasa Indonesia for summary and reasons. Return ONLY JSON.',
@@ -248,6 +284,10 @@ ${params.customInstructions ? `- Additional user instructions: ${params.customIn
           jsonSchema: AI_REVIEW_SCHEMA,
           timeoutMs: 30_000,
         });
+
+        validatorModelUsed = reviewRes.model;
+        validatorSlotUsed = reviewRes.slotUsed;
+        totalFailovers += reviewRes.failovers ?? 0;
 
         const parsedReview = JSON.parse(
           extractJsonFromText(reviewRes.text)
@@ -288,6 +328,11 @@ ${params.customInstructions ? `- Additional user instructions: ${params.customIn
       passageIssues: batch.passageValidation.issues,
       providerUsed: aiRes.provider,
       modelUsed: aiRes.model,
+      slotUsed: aiRes.slotUsed,
+      failovers: totalFailovers,
+      modelFallbackUsed: aiRes.modelFallbackUsed ?? false,
+      validatorModelUsed,
+      validatorSlotUsed,
       reviewRan,
       reviewSummary,
       durationMs: Date.now() - started,

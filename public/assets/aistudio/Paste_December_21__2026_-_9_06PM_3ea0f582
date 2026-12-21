@@ -1,0 +1,1209 @@
+# RHETORA V1.3
+# RELIABILITY HARDENING & INTEGRATED ADAPTIVE READING INTELLIGENCE
+
+## 1. ROLE AND OBJECTIVE
+
+Act as the Principal Software Architect, Senior Full-Stack Engineer, AI Systems Engineer, and Learning Systems Designer responsible for evolving the existing Rhetora codebase.
+
+You are working on an existing project:
+
+**Repository:** `aktamamuska2-arch/Rhetora---arch`
+
+Your task is to perform an incremental architectural and functional update based on the current implementation and the requirements below.
+
+This is NOT a redesign, NOT a rewrite, and NOT a request to add another collection of disconnected AI features.
+
+Rhetora already has a substantial foundation:
+
+- Next.js 15, React 19, TypeScript.
+- Local-first persistence using IndexedDB.
+- IELTS Academic Reading Stage I learning experience.
+- Deterministic evaluation for objective Reading exercises.
+- Multi-provider generative AI gateway.
+- Gemini Decision 2 integration.
+- Gemini Embedding 2 integration.
+- Local vector retrieval.
+- Experimental Intelligence Lab.
+- Canonical Competency Graph.
+- Learner Diagnostic Graph.
+- Graph Proposal Registry.
+- Evidence reconciliation.
+- Bounded diagnostic orchestration.
+- Initial adaptive learning and competency tracking.
+
+You must inspect the current implementation before modifying anything.
+
+Do not assume that documentation accurately describes the actual runtime behavior. Verify the source code, component interactions, persistence flows, and API integrations.
+
+The primary objective is:
+
+**Turn the existing Reading-related Hybrid Intelligence foundation into a reliable, connected, and usable adaptive learning cycle while correcting architectural weaknesses discovered during review.**
+
+Preserve existing functionality and the established product direction.
+
+---
+
+# 2. ESTABLISHED DECISIONS: DO NOT REOPEN
+
+The following architectural decisions are final.
+
+### 2.1 Hybrid Intelligence System
+
+Rhetora uses two complementary intelligence layers.
+
+**Layer 1: Specialized Intelligence**
+
+Each competency is evaluated using the most appropriate assessment mechanism.
+
+Examples:
+
+- Deterministic evaluators for objective Reading answers.
+- Gemini Decision 2 for structured evaluation and additional error classification where useful.
+- Generative LLMs for contextual diagnosis, evidence interpretation, and instructional feedback.
+- Deterministic validators for structural and rule-based checks.
+
+**Layer 2: System-Level Intelligence**
+
+A higher-level reasoning layer understands relationships across competencies, recurring error patterns, prerequisite dependencies, diagnostic hypotheses, and intervention effectiveness.
+
+The system must not merge every competency into one universal proficiency score.
+
+### 2.2 Governed Competency Graph
+
+Maintain three logically separated mechanisms:
+
+1. Canonical Competency Graph.
+2. Learner Diagnostic Graph.
+3. Graph Proposal Registry.
+
+The canonical graph remains stable, versioned, and protected from ordinary learner activity.
+
+The learner graph stores individual learning evidence and diagnostic state.
+
+The proposal registry enables AI to suggest new competencies, indicators, relationships, error patterns, and intervention mappings.
+
+### 2.3 Evidence-Governed Expansion
+
+AI may discover and propose new knowledge.
+
+AI cannot autonomously modify the canonical ontology.
+
+Every proposal must be supported by verifiable evidence and pass the governance process.
+
+### 2.4 Bounded Orchestration
+
+Keep orchestration within the application layer.
+
+Do not introduce unrestricted agent-to-agent loops.
+
+Use explicit workflow states, predictable service contracts, bounded execution, and graceful degradation.
+
+### 2.5 Product Scope
+
+Preserve the IELTS Academic direction.
+
+Reading Stage I remains the current operational learning foundation.
+
+Writing remains an important future expansion, but this update should focus on strengthening Reading's adaptive intelligence before implementing a complete Writing learning workflow.
+
+Do not silently expand the project into Speaking, Listening, social learning, or unrelated product features.
+
+---
+
+# 3. PRIORITY ZERO: RELIABILITY CORRECTIONS
+
+These corrections must be handled before expanding the adaptive intelligence workflow.
+
+## A. Fix Graph Proposal Evidence Integrity
+
+Inspect:
+
+- `lib/graph/proposals.ts`
+- `lib/graph/types.ts`
+- `components/lab/CompetencyGraphTab.tsx`
+- `components/AppContext.tsx`
+- `lib/rhetora/storage.ts`
+
+The current implementation contains an important governance weakness.
+
+The proposal form currently constructs placeholder evidence IDs such as:
+
+`ev-sample-1`, `ev-sample-2`, and so on.
+
+It also uses `human_review` as the proposal source, even though creating a proposal is not equivalent to performing an independent human review.
+
+This must be corrected.
+
+### Requirements
+
+1. Every supporting evidence reference must resolve to an actual stored `EvidenceRecord`.
+2. Evidence IDs must be validated against the evidence repository before a proposal can pass governance.
+3. Evidence must be relevant to the proposed entity or relationship.
+4. Supporting evidence count must be derived from verified records, not a manually entered number.
+5. Distinct contexts must be derived from verified evidence records.
+6. The interface must allow the user or AI proposal service to reference actual available evidence.
+7. A proposal must not become validated using fabricated or nonexistent evidence references.
+8. Keep synthetic examples strictly separated from actual learner evidence. Synthetic fixtures may exist in tests or clearly labelled demonstrations, but must never count as genuine learner evidence.
+9. Separate proposal origin from review or validation authority.
+
+For example, proposal origins may include:
+
+- `generative_llm`
+- `user_submission`
+- `system_discovery`
+
+Review provenance should be recorded independently.
+
+Reuse existing types where practical. Introduce the smallest necessary type changes rather than redesigning the entire graph model.
+
+### Confidence handling
+
+Inspect the current `confidenceOk` logic.
+
+Currently, missing confidence may pass validation automatically.
+
+This is not acceptable for a proposal that claims to satisfy evidence-governed validation.
+
+Implement explicit handling:
+
+- Confidence provided and valid.
+- Confidence missing.
+- Confidence invalid.
+- Confidence below the configured threshold.
+
+Missing confidence must not silently become a successful confidence check.
+
+Do not fabricate a confidence estimate to fill the missing value.
+
+A proposal without sufficient confidence information may remain provisional or inconclusive, depending on the other evidence.
+
+### Overlap detection
+
+The existing lexical overlap mechanism is useful as an initial screening signal, but it should not automatically reject every proposal that shares vocabulary with an existing competency.
+
+Distinguish:
+
+- Exact duplicate.
+- Potential semantic overlap.
+- Legitimately related but distinct competency.
+
+An uncertain overlap should trigger additional review, not automatic rejection.
+
+Do not introduce expensive semantic model calls merely to improve duplicate detection in this phase.
+
+### Canonical promotion boundary
+
+A proposal reaching `validated` must not automatically mutate `CANONICAL_COMPETENCY_GRAPH`.
+
+Preserve canonical graph immutability.
+
+Clarify the lifecycle:
+
+- `validated` means the proposal passed governance and is approved as a candidate for canonical integration.
+- Actual canonical integration requires a deliberate source-code change, a canonical graph version update, validation, and regression tests.
+- No learner action or ordinary UI button may mutate the frozen canonical ontology at runtime.
+
+Review the current `canPromoteToCanonical()` behavior and UI labels to ensure they do not imply that a proposal has already become part of the canonical graph.
+
+A validated proposal may be packaged, exported, or presented for deliberate maintainer integration.
+
+---
+
+## B. Correct IELTS Assessment Ontology
+
+Inspect:
+
+`lib/graph/canonical.ts`
+
+The current canonical graph incorrectly marks `Reading Precision & Verification` as an official IELTS assessment dimension.
+
+Correct this conceptual error.
+
+### Reading
+
+IELTS Academic Reading should not be represented as having four official analytic assessment criteria analogous to Writing.
+
+Keep internal diagnostic concepts such as:
+
+- Reading precision.
+- Reading comprehension.
+- Paraphrase recognition.
+- Evidence verification.
+- Inference.
+- Main idea extraction.
+
+However, clearly distinguish Rhetora's internal diagnostic dimensions from official IELTS assessment criteria.
+
+Do not label internal Reading constructs as official IELTS rubric dimensions.
+
+Represent Reading's official assessment outcome appropriately, such as raw correct-answer performance and an explicitly labelled estimated band conversion where relevant.
+
+Do not claim that Rhetora's internal competency scores are official IELTS scores.
+
+### Writing
+
+Correct the current combined `Task Response / Achievement` entity.
+
+Task 1 and Task 2 have different assessment terminology:
+
+- Task 1: Task Achievement.
+- Task 2: Task Response.
+
+Represent them separately.
+
+Shared Writing assessment dimensions should remain distinct and correctly mapped:
+
+- Coherence and Cohesion.
+- Lexical Resource.
+- Grammatical Range and Accuracy.
+
+Use task context to determine which dimensions and descriptors apply.
+
+The ontology must be able to represent shared dimensions without unnecessary duplication.
+
+### General requirements
+
+- Preserve stable identifiers wherever compatible.
+- If identifiers or semantics must change, provide an explicit migration or mapping.
+- Do not destroy existing learner evidence during the taxonomy correction.
+- Update documentation, UI labels, and tests.
+- Preserve the distinction between official IELTS criteria and Rhetora's internal diagnostic competencies.
+
+---
+
+## C. Correct Transfer-Learning Verification
+
+Inspect:
+
+- `lib/graph/types.ts`
+- `lib/graph/learner-diagnostic.ts`
+- `lib/graph/orchestrator.ts`
+- `lib/graph/graph.test.ts`
+
+The existing implementation can mark a competency as `transfer_verified` based on sufficiently strong scores across multiple contexts.
+
+This is conceptually insufficient.
+
+Consistent performance across contexts does not automatically prove that a learner successfully transferred a skill after an intervention.
+
+### Required distinction
+
+Introduce a separate state such as:
+
+`cross_context_consistent`
+
+This indicates that the learner demonstrates relatively consistent performance across multiple contexts.
+
+Reserve:
+
+`transfer_verified`
+
+for cases where the system has evidence that an intervention was followed by successful application of the targeted competency in a relevant new context.
+
+Transfer verification should consider:
+
+1. A recorded intervention.
+2. The competency targeted by that intervention.
+3. A meaningful pre-intervention baseline.
+4. Post-intervention reassessment evidence.
+5. A context or task that meaningfully differs from the original training context.
+6. Sufficient evidence to support the conclusion.
+7. The absence of major contradictory signals.
+
+Use configurable and explainable validation criteria.
+
+Do not declare transfer from one unrelated high score.
+
+Do not confuse general proficiency with intervention effectiveness.
+
+Preserve historical outcome records so the application can distinguish immediate gain, sustained gain, cross-context consistency, and verified transfer.
+
+Add tests that explicitly demonstrate the difference.
+
+---
+
+## D. Preserve Learner Diagnostic History During Hydration
+
+Inspect:
+
+- `lib/rhetora/storage.ts`
+- `components/AppContext.tsx`
+- `lib/graph/learner-diagnostic.ts`
+
+The persistence layer currently loads learner competency states and diagnostic hypotheses, but the application hydration process reconstructs the diagnostic graph from an empty graph and evidence records.
+
+This may cause previously persisted historical snapshots and diagnostic information to be discarded during application reload.
+
+Investigate this carefully.
+
+Ensure that:
+
+1. Stored evidence remains authoritative for reconstructing the learner's current state.
+2. Historical competency snapshots are preserved.
+3. Existing diagnostic history is not silently discarded.
+4. Intervention history is retained.
+5. Current hypotheses can be recomputed without unnecessarily destroying historical context.
+6. Legacy data migrations remain safe.
+7. Inconsistent or corrupted stored data can be recovered gracefully.
+
+Use a deliberate hydration and reconstruction strategy.
+
+Do not simply trust stale cached competency estimates if the underlying evidence indicates otherwise.
+
+The goal is to preserve history while keeping current derived states consistent with verified evidence.
+
+---
+
+# 4. PRIORITY ONE: INTEGRATE THE READING ADAPTIVE INTELLIGENCE CYCLE
+
+This is the central functional objective of V1.3.
+
+The current system already has many of the individual components, but the diagnostic orchestration is still largely isolated in the Intelligence Lab.
+
+The next step is to connect these components to the actual learner experience.
+
+Do not merely add another demonstration panel.
+
+Build a reusable application-level workflow that can be triggered through actual Reading practice and learning activities.
+
+## 4.1 Intended end-to-end workflow
+
+The target workflow is:
+
+`Learner Activity`
+→ `Evidence Collection`
+→ `Specialized Assessment`
+→ `Evidence Reconciliation`
+→ `Learner Diagnostic Graph`
+→ `System-Level Reasoning`
+→ `Intervention Planning`
+→ `Semantic Retrieval / Exercise Generation`
+→ `Quality Validation`
+→ `Targeted Practice`
+→ `Reassessment`
+→ `Learner State Update`
+
+Every stage must have a defined input, output, responsibility, and failure behavior.
+
+The existing Reading workflow must continue working even when optional AI services are unavailable.
+
+## 4.2 Evidence Collection
+
+Reuse the existing `recordAttempt()` and evidence construction mechanisms.
+
+Every Reading attempt should continue generating evidence when a valid canonical competency mapping exists.
+
+Preserve:
+
+- Attempt ID.
+- Question ID.
+- Passage ID.
+- Chapter ID.
+- Skill ID.
+- Answer correctness.
+- Normalized score.
+- Error category.
+- Context or domain.
+- Timestamp.
+- Evidence source.
+
+Where available, retain exact relevant evidence spans and question context.
+
+Do not generate evidence for unrecognized competencies without an explicit mapping strategy.
+
+Do not silently fabricate missing information.
+
+Avoid creating duplicate evidence records when retries, repeated requests, or hydration occur.
+
+## 4.3 Diagnostic Trigger Policy
+
+Important: Do not invoke expensive AI services after every Reading answer.
+
+Objective Reading answers already have deterministic evaluation.
+
+Use a sensible escalation strategy.
+
+The system may initiate additional diagnostic reasoning when signals suggest that further analysis would be valuable, such as:
+
+- Repeated errors within the same competency.
+- Recurring error patterns across questions.
+- Low or inconsistent competency estimates.
+- Multiple related weaknesses.
+- A meaningful conflict between assessment signals.
+- A learner explicitly requests a deeper explanation or targeted diagnosis.
+
+The exact trigger rules should be configurable and evidence-based.
+
+Use deterministic rules for inexpensive initial screening.
+
+Use optional AI assessment only when it provides additional diagnostic value.
+
+A single incorrect answer must not automatically be treated as evidence of a persistent competency weakness.
+
+The learner must retain the ability to continue ordinary practice without waiting for an AI diagnostic operation.
+
+## 4.4 Specialized Assessment Integration
+
+Integrate existing components according to their actual strengths.
+
+### Deterministic Evaluator
+
+Keep it as the primary evaluator for objective Reading questions.
+
+It should remain responsible for definitive correctness calculations whenever the answer is objectively verifiable from the validated question definition.
+
+Do not replace this mechanism with a language model.
+
+### Gemini Decision 2
+
+Use Decision 2 where structured evaluation provides meaningful additional information.
+
+Potential Reading applications include:
+
+- Classifying ambiguous error patterns.
+- Distinguishing competing conceptual explanations.
+- Screening potential question ambiguity.
+- Evaluating whether an answer is supported by provided evidence.
+- Additional structured assessment where deterministic rules are insufficient.
+
+Use the existing DecisionProvider and Decisions API integration.
+
+Respect its actual API contract:
+
+- `noul`
+- `choice`
+- `score`
+- Supported per-question instructions and criteria.
+
+Do not treat Decision 2 as a conventional generative LLM.
+
+Do not fabricate probabilities or confidence outputs.
+
+Do not automatically call it for every question.
+
+### Generative LLM Diagnostic
+
+Use the existing multi-provider AI gateway and routing architecture.
+
+The diagnostic model should receive only relevant information.
+
+Possible context:
+
+- Learner response.
+- Original question.
+- Relevant passage excerpt.
+- Correct answer and explanation, when appropriate.
+- Existing deterministic assessment.
+- Relevant Decision 2 signals.
+- Error history.
+- Competency graph context.
+- Relevant diagnostic hypotheses.
+
+Its responsibility is to explain and investigate the evidence.
+
+It should identify:
+
+- What the learner appears to have misunderstood.
+- Which exact evidence supports the diagnosis.
+- Which competencies may be involved.
+- Whether another explanation is plausible.
+- What additional evidence might resolve uncertainty.
+- Which learning intervention is appropriate.
+
+Do not allow the LLM to blindly rationalize a Decision 2 result.
+
+The diagnostic model must be able to disagree with another evaluator when evidence justifies disagreement.
+
+Every important diagnostic claim should be traceable to the supplied learner response, passage, or assessment evidence.
+
+Do not invent quotations, error locations, or learner behaviors.
+
+### Evidence Reconciliation
+
+Reuse and refine `lib/graph/reconciliation.ts`.
+
+Preserve:
+
+- Original evaluation signals.
+- Their source.
+- Model version.
+- Rubric version.
+- Actual model-provided uncertainty.
+- Application-derived heuristic uncertainty.
+- Disagreement flags.
+- Follow-up requirements.
+
+Do not silently convert conflicting assessments into one apparently authoritative value.
+
+A heuristic disagreement estimate must never be labelled as model-provided confidence.
+
+---
+
+# 5. SYSTEM-LEVEL DIAGNOSTIC REASONING
+
+After specialized assessment, Rhetora must reason across competencies.
+
+Reuse:
+
+- `lib/graph/canonical.ts`
+- `lib/graph/learner-diagnostic.ts`
+- `lib/graph/reconciliation.ts`
+
+Extend existing functionality rather than replacing it.
+
+The system must investigate whether recurring weaknesses share an underlying issue.
+
+Example:
+
+A learner repeatedly demonstrates:
+
+- Incorrect distinction between FALSE and NOT GIVEN.
+- Failure to recognize the scope of a claim.
+- Misinterpretation of qualifying words.
+
+The system may investigate whether the learner has difficulty tracking semantic scope and evidence sufficiency.
+
+However, this must remain a hypothesis until supported by evidence.
+
+### Requirements
+
+1. Generate competing root-cause hypotheses where appropriate.
+2. Preserve evidence supporting each hypothesis.
+3. Preserve contradicting evidence.
+4. Include alternative explanations.
+5. Distinguish confirmed observations from hypotheses.
+6. Identify missing evidence.
+7. Avoid unsupported causal claims.
+8. Recommend a diagnostic probe when uncertainty is too high.
+
+Do not generate an arbitrary large number of hypotheses for every attempt.
+
+Prefer a small number of useful, evidence-supported hypotheses.
+
+The system should be able to conclude:
+
+"There is currently insufficient evidence to distinguish between these explanations."
+
+That is a valid diagnostic result.
+
+---
+
+# 6. EMBEDDING 2 INTEGRATION WITH INTERVENTION PLANNING
+
+Gemini Embedding 2 and the current IndexedDBVectorStore already exist.
+
+Now make them useful within the adaptive Reading workflow.
+
+Inspect:
+
+- `lib/intelligence/embedding-provider.ts`
+- `lib/intelligence/vector-store.ts`
+- `lib/intelligence/corpus.ts`
+- `lib/graph/orchestrator.ts`
+- `components/views/PracticeView.tsx`
+
+The current diagnostic retrieval filter mostly relies on curriculum skill metadata.
+
+Extend it into a competency-aware retrieval process.
+
+## 6.1 Retrieval context
+
+Build retrieval queries using relevant diagnostic information.
+
+For example:
+
+- Target competency.
+- Observed error pattern.
+- Diagnostic hypothesis.
+- Learning objective.
+- Relevant prerequisite.
+- Desired practice difficulty.
+
+Avoid sending the entire learner history to the embedding model.
+
+Construct focused, meaningful retrieval queries.
+
+## 6.2 Retrieval targets
+
+Retrieve suitable resources such as:
+
+- Validated Reading questions.
+- Passages.
+- Explanations.
+- Chapter materials.
+- Relevant learning objectives.
+- Error-specific exercises.
+
+Use existing metadata alongside semantic similarity.
+
+Semantic similarity alone must not determine instructional relevance.
+
+## 6.3 Hybrid retrieval
+
+Use the existing retrieval architecture where appropriate:
+
+- Semantic similarity.
+- Keyword retrieval.
+- Existing competency metadata.
+- Resource type filters.
+- Curriculum constraints.
+- Previously attempted question exclusion.
+- Appropriate difficulty.
+
+Do not retrieve exercises that do not match the intended competency merely because their wording is similar.
+
+If the vector index is unavailable or incompatible:
+
+- Fall back to metadata filtering or local keyword search.
+- Preserve the ordinary practice workflow.
+- Clearly record that semantic retrieval was unavailable.
+- Do not invent retrieval results.
+
+Avoid unnecessary reindexing.
+
+Respect model, vector dimension, embedding version, and content hash compatibility.
+
+---
+
+# 7. ADAPTIVE INTERVENTION ENGINE
+
+The system must select an intervention based on the learner's actual diagnostic state.
+
+It should not simply recommend more questions from the same skill.
+
+The intervention planner should consider:
+
+1. Target competency.
+2. Diagnostic hypothesis.
+3. Evidence sufficiency.
+4. Assessment disagreement.
+5. Prerequisite weaknesses.
+6. Available learning resources.
+7. Previous interventions.
+8. Previous intervention outcomes.
+9. Desired learning objective.
+
+### Selection hierarchy
+
+Use this general hierarchy:
+
+**First: Diagnostic clarification**
+
+When evidence is insufficient or evaluators disagree, prioritize a short diagnostic probe rather than assuming a weakness.
+
+**Second: Existing learning resources**
+
+Search validated existing materials and exercises first.
+
+**Third: Targeted instructional intervention**
+
+Select an existing explanation, lesson, exercise sequence, or strategy that addresses the underlying weakness.
+
+**Fourth: Generative exercise creation**
+
+Only request new exercise generation when the validated library is insufficient or unsuitable.
+
+Do not generate exercises simply because an AI model is available.
+
+### Generated content quality
+
+Reuse the existing generation and validation architecture.
+
+Any generated exercise must pass appropriate quality gates before being used in learner practice.
+
+Retain:
+
+- Source competency.
+- Intended learning objective.
+- Target error pattern.
+- Difficulty.
+- Validation status.
+- Generation provenance.
+- Relevant curriculum mapping.
+
+Do not allow unvalidated generated content to enter the active practice bank.
+
+---
+
+# 8. REASSESSMENT AND INTERVENTION EFFECTIVENESS
+
+An intervention is not successful simply because the learner completed it.
+
+Implement a clear reassessment lifecycle.
+
+For every intervention, retain:
+
+- Intervention ID.
+- Target competency.
+- Target hypothesis, if applicable.
+- Resource IDs.
+- Intervention strategy.
+- Starting competency estimate.
+- Relevant pre-intervention evidence.
+- Completion time.
+- Post-intervention evidence.
+- Outcome classification.
+
+The system should distinguish:
+
+- `pending`
+- `immediate_gain`
+- `sustained_gain`
+- `no_gain`
+- `cross_context_consistent`
+- `transfer_verified`
+
+Use the exact existing or improved enum design consistently.
+
+### Reassessment requirements
+
+A reassessment should ideally use different questions or contexts from the instructional exercise.
+
+Avoid measuring success exclusively through repetition of the exact same question.
+
+The system should determine whether:
+
+- The learner can now answer similar questions.
+- The learner can apply the skill in a different context.
+- The original error pattern has decreased.
+- Alternative root-cause hypotheses remain plausible.
+- The intervention needs adjustment.
+
+A successful intervention should update the Learner Diagnostic Graph.
+
+An unsuccessful intervention should cause the system to reconsider its diagnosis or instructional strategy.
+
+Do not assume the learner is incapable simply because one intervention failed.
+
+The system should learn from failed interventions too.
+
+---
+
+# 9. REAL APPLICATION INTEGRATION
+
+The diagnostic pipeline must become a reusable application service, not merely a manual feature of the Intelligence Lab.
+
+Inspect the current application structure and determine the most suitable integration boundary.
+
+Potential integration points include:
+
+- `components/AppContext.tsx`
+- `components/views/PracticeView.tsx`
+- Existing diagnostic Lab components.
+- Existing adaptive recommendation functions.
+- Existing persistence services.
+
+Do not tightly couple the learning interface directly to low-level AI provider implementations.
+
+The UI should consume stable application-level services or typed diagnostic results.
+
+### Learner-facing experience
+
+Integrate the results where they are genuinely useful.
+
+For example, after repeated errors or an explicitly requested diagnosis, the learner may receive a focused recommendation containing:
+
+- The observed weakness.
+- A concise explanation.
+- The supporting evidence.
+- The suspected underlying issue, when justified.
+- A targeted learning activity.
+- A reason for recommending that activity.
+
+Avoid flooding the interface with diagnostic terminology.
+
+The learner should receive actionable educational feedback, not a raw dump of graph nodes and AI probabilities.
+
+Keep advanced technical inspection inside the Intelligence Lab.
+
+### Diagnostic Lab
+
+Preserve the Lab as a place to inspect:
+
+- Canonical graph.
+- Learner Diagnostic Graph.
+- Proposal Registry.
+- Assessment signals.
+- Diagnostic hypotheses.
+- Orchestration traces.
+- Retrieval decisions.
+- Intervention outcomes.
+
+However, make clear which results represent simulated previews and which represent actual learner activity.
+
+Do not label a manual simulation as an automatically executed production learning cycle.
+
+### User experience constraints
+
+- Do not introduce a large dashboard redesign.
+- Preserve existing navigation and visual identity.
+- Avoid unnecessary modal dialogs.
+- Avoid forcing the learner to configure technical AI details.
+- Use AI only when it improves the actual learning experience.
+- Preserve ordinary Reading practice when optional intelligence services fail.
+
+---
+
+# 10. PERSISTENCE, STATE CONSISTENCY, AND FAILURE HANDLING
+
+The system is currently local-first.
+
+Preserve IndexedDB as the primary persistence mechanism for this phase.
+
+Verify the relationship between:
+
+- Attempts.
+- Evidence records.
+- Learner competency states.
+- Diagnostic hypotheses.
+- Intervention history.
+- Graph proposals.
+- Vector index metadata.
+- Generated and validated questions.
+
+### Requirements
+
+1. A single attempt must not create duplicate evidence.
+2. Rehydration must preserve historical snapshots.
+3. Diagnostic updates must not overwrite unrelated evidence.
+4. Intervention history must remain traceable.
+5. Canonical graph data must remain independent of learner-specific data.
+6. Reset behavior must distinguish learner progress from global or user-managed research proposals.
+7. IndexedDB transaction failures must be handled explicitly.
+8. In-memory state and persisted state must not silently diverge.
+9. Optional AI provider failure must not corrupt an otherwise valid learner activity.
+10. Partial workflows must have explicit states and recovery behavior.
+
+Where a workflow fails after evidence collection, preserve the evidence.
+
+Do not discard the learner's completed attempt merely because Decision 2, Embedding 2, or an LLM is unavailable.
+
+---
+
+# 11. SECURITY, PRIVACY, AND RESOURCE CONTROL
+
+Preserve the existing security model.
+
+- Gemini server API keys remain server-side.
+- External OpenAI and Anthropic credentials remain session-only where currently designed.
+- Never write API keys into IndexedDB or localStorage.
+- Avoid logging complete learner submissions unnecessarily.
+- Treat passages, generated content, and learner-provided text as untrusted data.
+- Keep prompt-injection protection in diagnostic and evaluation workflows.
+- Apply appropriate payload size limits, request timeouts, and provider failure handling.
+- Avoid accidental repeated API calls.
+- Do not introduce unrestricted background agent execution.
+- Keep optional AI calls bounded and observable.
+
+For publicly accessible deployments, assess rate limiting and abuse protection on the AI endpoints.
+
+Do not introduce unnecessary infrastructure solely for speculative future scale.
+
+---
+
+# 12. TESTING AND VALIDATION
+
+Add regression tests for all priority-zero corrections.
+
+### Graph governance tests
+
+Verify:
+
+- Nonexistent evidence IDs cannot satisfy governance.
+- Evidence from unrelated competencies cannot silently satisfy proposal requirements.
+- Evidence contexts are derived or verified from actual records.
+- Missing confidence does not automatically pass.
+- Exact duplicates are detected.
+- Potential overlap is distinguished from exact duplication.
+- Invalid proposal transitions are rejected.
+- Validated proposals do not mutate the canonical graph.
+- Proposal origin and review provenance are separated.
+
+### IELTS ontology tests
+
+Verify:
+
+- Internal Reading diagnostic constructs are not falsely marked as official IELTS assessment criteria.
+- Task Achievement and Task Response are represented separately.
+- Shared Writing criteria are correctly represented.
+- Canonical graph versioning and existing mappings remain valid.
+
+### Transfer learning tests
+
+Verify:
+
+- Insufficient evidence remains insufficient.
+- Cross-context consistency does not automatically imply transfer.
+- Transfer verification requires a relevant intervention and appropriate post-intervention evidence.
+- Contradictory evidence prevents premature transfer claims.
+- Intervention outcomes are correctly persisted.
+
+### Hydration and persistence tests
+
+Verify:
+
+- Existing competency history survives reload.
+- Diagnostic hypotheses are reconstructed or retained consistently.
+- Evidence records are not duplicated.
+- Legacy records remain readable.
+- Intervention history remains intact.
+- Reset behavior is intentional and tested.
+
+### Integrated adaptive cycle tests
+
+Verify:
+
+- Deterministic evaluation still works.
+- A single error does not automatically trigger a persistent weakness diagnosis.
+- Repeated relevant errors can trigger diagnostic escalation.
+- Optional Decision 2 failure degrades gracefully.
+- Optional LLM failure degrades gracefully.
+- Embedding retrieval works when available.
+- Metadata or keyword fallback works when embedding is unavailable.
+- Only approved exercises are selected.
+- Generated exercises pass existing quality validation.
+- Reassessment updates the correct competency.
+- Diagnostic traces accurately represent executed stages.
+
+### Build, lint, and test
+
+Inspect the current package scripts.
+
+Ensure there is a reproducible test command using the project's actual available tooling.
+
+Do not claim tests pass without running them.
+
+Run:
+
+- TypeScript/build validation.
+- ESLint.
+- Unit and integration tests.
+- Relevant regression tests.
+
+Fix errors introduced by this update.
+
+Do not hide existing errors or suppress type checks simply to obtain a successful build.
+
+---
+
+# 13. IMPLEMENTATION ORDER
+
+Execute the work incrementally in the following order.
+
+## Phase A — Repository Audit
+
+Inspect actual code and identify dependencies.
+
+Produce a short internal implementation plan based on verified repository state.
+
+Identify which existing modules can be reused and which require changes.
+
+## Phase B — Priority-Zero Corrections
+
+Fix:
+
+1. Proposal evidence integrity.
+2. Proposal confidence and governance logic.
+3. Canonical promotion boundary.
+4. IELTS assessment ontology.
+5. Transfer-learning classification.
+6. Learner diagnostic hydration and historical persistence.
+
+Add tests for each correction.
+
+Do not begin major feature expansion before these corrections are stable.
+
+## Phase C — Reusable Diagnostic Orchestration
+
+Refine the existing diagnostic orchestrator.
+
+Establish clear contracts for:
+
+- Diagnostic trigger policy.
+- Specialized assessment signals.
+- Evidence reconciliation.
+- Learner graph updates.
+- Root-cause hypotheses.
+- Intervention planning.
+- Retrieval.
+- Exercise generation.
+- Reassessment.
+
+Do not create a second orchestrator alongside the existing one.
+
+## Phase D — Reading Workflow Integration
+
+Connect the existing diagnostic services to actual Reading activity.
+
+Implement a meaningful end-to-end flow from learner evidence to targeted intervention and reassessment.
+
+Keep AI escalation selective, optional, and bounded.
+
+## Phase E — Intelligence and Retrieval Integration
+
+Integrate:
+
+- Existing Decision 2 adapter.
+- Existing generative provider gateway.
+- Existing Embedding 2 adapter.
+- Existing vector store.
+- Existing question generator.
+- Existing deterministic quality gates.
+
+Do not duplicate provider adapters.
+
+Do not introduce additional AI agents without a specific, demonstrated need.
+
+## Phase F — Testing and Documentation
+
+Run regression tests, build validation, and lint.
+
+Update:
+
+- `docs/ARCHITECTURE.md`
+- `docs/DECISIONS.md`
+- `docs/GOVERNED_COMPETENCY_GRAPH.md`
+- `docs/ROADMAP.md`
+- Relevant evaluation and testing documentation.
+
+Documentation must accurately distinguish:
+
+- Implemented.
+- Partially integrated.
+- Experimental.
+- Planned.
+- Not implemented.
+
+Do not mark a workflow complete merely because a corresponding module exists.
+
+---
+
+# 14. NON-GOALS AND ANTI-OVERENGINEERING RULES
+
+Do NOT:
+
+1. Rewrite the entire Rhetora application.
+2. Replace IndexedDB with a graph database.
+3. Introduce a new vector database unnecessarily.
+4. Add a large number of autonomous AI agents.
+5. Call Decision 2 for every Reading answer.
+6. Replace deterministic objective evaluation with LLM scoring.
+7. Claim that internal Reading constructs are official IELTS scoring criteria.
+8. Treat model confidence as guaranteed correctness.
+9. Allow unverified graph proposals to modify the canonical ontology.
+10. Treat cross-context consistency as proof of transfer.
+11. Implement a complete Writing learning platform during this Reading integration phase.
+12. Build speculative capabilities merely because they might be useful in the future.
+
+Prefer a small number of well-integrated components over a large number of disconnected abstractions.
+
+Reuse working code.
+
+Preserve compatibility.
+
+Make the simplest robust decision that serves the established architecture.
+
+---
+
+# 15. ACCEPTANCE CRITERIA
+
+This update is complete only when:
+
+1. Proposal evidence references are verified against real records.
+2. Missing confidence cannot silently bypass governance.
+3. Proposal validation and canonical graph modification are clearly separated.
+4. IELTS Reading diagnostic constructs are correctly labelled as internal constructs.
+5. Task Achievement and Task Response are represented correctly.
+6. Transfer verification is based on actual intervention-related evidence.
+7. Learner diagnostic history survives application reload.
+8. Reading attempts generate evidence without duplication.
+9. Diagnostic escalation is selective rather than automatic after every answer.
+10. Specialized evaluators provide signals to the diagnostic workflow.
+11. Decision 2 is integrated where it provides meaningful structured evaluation.
+12. LLM diagnostics are grounded in actual learner evidence.
+13. System-Level Intelligence can reason over competing hypotheses.
+14. Embedding 2 supports competency-aware resource retrieval.
+15. Existing validated resources are preferred over unnecessary generation.
+16. Generated exercises pass quality gates.
+17. Targeted reassessment updates the appropriate learner competency.
+18. Intervention history is retained and evaluated.
+19. The learner can continue Reading practice when optional AI services fail.
+20. Existing Reading MVP functionality remains intact.
+21. Tests, lint, and build results are reported truthfully.
+22. Documentation reflects actual implementation rather than intended architecture.
+
+---
+
+# 16. FINAL REPORT
+
+When finished, provide a concise but technically meaningful implementation report.
+
+Include:
+
+### A. Repository findings
+
+What existed before the update and which weaknesses were confirmed.
+
+### B. Reliability corrections
+
+What was fixed in governance, ontology, transfer verification, and persistence.
+
+### C. Integrated workflow
+
+Describe the actual path from learner activity to evidence, diagnosis, intervention, and reassessment.
+
+### D. Files changed
+
+List created, modified, and removed files with their responsibilities.
+
+### E. System interactions
+
+Explain how deterministic evaluation, Decision 2, LLM diagnosis, Embedding 2, graph reasoning, and adaptive learning now interact.
+
+### F. Verification
+
+Report actual build, lint, unit test, and integration test results.
+
+### G. Remaining limitations
+
+Identify incomplete features, experimental behaviors, and any architectural risks.
+
+### H. Updated roadmap
+
+Explain what is now complete and what should be prioritized next.
+
+Do not fabricate test results.
+
+Do not claim that API integrations work unless they were actually executed and verified.
+
+Do not claim an automated learning cycle is complete if only a manual preview or simulation exists.
+
+---
+
+# FINAL ARCHITECTURAL PRINCIPLE
+
+Rhetora is not intended to become a collection of increasingly numerous AI features.
+
+Its value comes from the relationships between its components.
+
+A deterministic evaluator should provide reliable evidence.
+
+Decision 2 should contribute structured assessment signals when useful.
+
+An LLM should interpret evidence and explain plausible learning weaknesses.
+
+The competency graph should preserve the relationships between abilities without making unsupported causal claims.
+
+Embedding 2 should retrieve relevant instructional resources.
+
+The intervention engine should choose meaningful actions.
+
+Reassessment should reveal whether those actions actually improved learning.
+
+The learner's updated evidence should then improve the system's understanding of their current learning state.
+
+Every component must contribute to this continuous process.
+
+**Think systemically. Design for evidence integrity. Integrate before expanding. Optimize for meaningful learning outcomes rather than architectural complexity.**
+
+Proceed with the implementation using your best technical judgment within these established decisions.

@@ -1,5 +1,10 @@
 import { GoogleGenAI } from '@google/genai';
 import {
+  getServerGeminiKeys,
+  sharedGeminiPool,
+  type PoolFailureKind,
+} from '@/lib/ai/gemini-pool';
+import {
   IntelligenceError,
   type ChoiceAnswer,
   type ChoiceQuestionSpec,
@@ -21,21 +26,10 @@ const DEFAULT_DECISION_TIMEOUT_MS = 30_000;
 const MAX_QUESTIONS_PER_BATCH = 1_000;
 
 export function isGeminiKeyPresent(): boolean {
-  const key = process.env.GEMINI_API_KEY?.trim();
-  return Boolean(key && key.length > 5 && key !== 'MY_GEMINI_API_KEY');
+  return getServerGeminiKeys().length > 0;
 }
 
-function createDecisionsClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
-    throw new IntelligenceError({
-      code: 'MISSING_KEY',
-      status: 400,
-      service: 'decision',
-      message:
-        'GEMINI_API_KEY belum tersedia di server. Tetapkan kunci melalui Settings > Secrets untuk menguji Gemini Decision 2.',
-    });
-  }
+function createDecisionsClient(apiKey: string): GoogleGenAI {
   return new GoogleGenAI({
     apiKey,
     apiVersion: DECISIONS_API_VERSION,
@@ -45,6 +39,25 @@ function createDecisionsClient(): GoogleGenAI {
       },
     },
   });
+}
+
+function classifyDecisionPoolError(err: unknown): { kind: PoolFailureKind; message: string } {
+  const raw = err instanceof Error ? err.message : String(err);
+  const lower = raw.toLowerCase();
+  if (lower.includes('429') || lower.includes('resource_exhausted') || lower.includes('rate limit')) {
+    return { kind: 'rate_limit', message: raw };
+  }
+  if (lower.includes('api_key_invalid') || lower.includes('401')) {
+    return { kind: 'invalid_key', message: raw };
+  }
+  // Preview access (403/404) is scoped only to gemini-decision-2 so standard text tiers on the key remain healthy.
+  if (lower.includes('403') || lower.includes('permission_denied') || lower.includes('404') || lower.includes('not_found') || lower.includes('not found')) {
+    return { kind: 'model_access', message: raw };
+  }
+  if (lower.includes('timeout') || lower.includes('aborted') || lower.includes('503') || lower.includes('500')) {
+    return { kind: 'transient', message: raw };
+  }
+  return { kind: 'fatal', message: raw };
 }
 
 export function validateDecisionRequest(
@@ -188,10 +201,6 @@ function normalizeDecisionError(err: unknown): IntelligenceError {
   });
 }
 
-function isRetryableDecisionError(err: IntelligenceError): boolean {
-  return err.code === 'RATE_LIMITED' || err.code === 'UPSTREAM_ERROR';
-}
-
 function parseRawAnswer(raw: Record<string, unknown>): DecisionAnswer | null {
   const type = raw.type;
   if (type === 'noul' && typeof raw.noul === 'number') {
@@ -274,77 +283,81 @@ export class GeminiDecision2Provider implements DecisionProvider {
       });
     }
 
-    const ai = createDecisionsClient();
-    const started = Date.now();
-    let lastError: IntelligenceError | null = null;
-
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        // Explicit server-side Decisions API call (v1beta required)
-        const result = await withTimeout(
-          ai.decisions.create({
-            model: this.model,
-            input,
-            questions,
-          }),
-          timeoutMs
-        );
-
-        const rawResult = result as unknown as {
-          answers?: Record<string, Record<string, unknown>>;
-          usage?: { total_input_tokens?: number; total_output_tokens?: number };
-          prompt_feedback?: unknown;
-        };
-
-        if (!rawResult.answers || Object.keys(rawResult.answers).length === 0) {
-          throw new IntelligenceError({
-            code: 'SAFETY_BLOCKED',
-            status: 400,
-            service: 'decision',
-            message: rawResult.prompt_feedback
-              ? `Decisions API tidak mengembalikan jawaban: ${JSON.stringify(rawResult.prompt_feedback).slice(0, 180)}`
-              : 'Decisions API mengembalikan daftar jawaban kosong.',
-          });
-        }
-
-        const answers: Record<string, DecisionAnswer> = {};
-        for (const [k, rawAns] of Object.entries(rawResult.answers)) {
-          const parsed = parseRawAnswer(rawAns);
-          if (parsed) answers[k] = parsed;
-        }
-
-        return {
-          model: this.model,
-          apiVersion: this.apiVersion,
-          answers,
-          latencyMs: Date.now() - started,
-          usage: {
-            totalInputTokens: rawResult.usage?.total_input_tokens,
-            totalOutputTokens: 0,
-          },
-          promptFeedback: rawResult.prompt_feedback,
-          evaluatedAt: new Date().toISOString(),
-        };
-      } catch (err) {
-        const normalized = normalizeDecisionError(err);
-        lastError = normalized;
-        if (attempt === 0 && isRetryableDecisionError(normalized)) {
-          await new Promise((r) => setTimeout(r, 600));
-          continue;
-        }
-        throw normalized;
-      }
+    const keys = getServerGeminiKeys();
+    if (keys.length === 0) {
+      throw new IntelligenceError({
+        code: 'MISSING_KEY',
+        status: 400,
+        service: 'decision',
+        message:
+          'GEMINI_API_KEY belum tersedia di server. Tetapkan kunci melalui Settings > Secrets untuk menguji Gemini Decision 2.',
+      });
     }
 
-    throw (
-      lastError ??
-      new IntelligenceError({
-        code: 'UPSTREAM_ERROR',
-        status: 502,
-        service: 'decision',
-        message: 'Permintaan Gemini Decision 2 gagal tanpa detail tambahan.',
-      })
-    );
+    const started = Date.now();
+
+    try {
+      const poolRes = await sharedGeminiPool.execute({
+        keys,
+        models: [this.model],
+        classifyError: classifyDecisionPoolError,
+        run: async (keyEntry) => {
+          const ai = createDecisionsClient(keyEntry.apiKey);
+          const result = await withTimeout(
+            ai.decisions.create({
+              model: this.model,
+              input,
+              questions,
+            }),
+            timeoutMs
+          );
+
+          const rawResult = result as unknown as {
+            answers?: Record<string, Record<string, unknown>>;
+            usage?: { total_input_tokens?: number; total_output_tokens?: number };
+            prompt_feedback?: unknown;
+          };
+
+          if (!rawResult.answers || Object.keys(rawResult.answers).length === 0) {
+            throw new IntelligenceError({
+              code: 'SAFETY_BLOCKED',
+              status: 400,
+              service: 'decision',
+              message: rawResult.prompt_feedback
+                ? `Decisions API tidak mengembalikan jawaban: ${JSON.stringify(rawResult.prompt_feedback).slice(0, 180)}`
+                : 'Decisions API mengembalikan daftar jawaban kosong.',
+            });
+          }
+
+          const answers: Record<string, DecisionAnswer> = {};
+          for (const [k, rawAns] of Object.entries(rawResult.answers)) {
+            const parsed = parseRawAnswer(rawAns);
+            if (parsed) answers[k] = parsed;
+          }
+
+          return {
+            answers,
+            usage: {
+              totalInputTokens: rawResult.usage?.total_input_tokens,
+              totalOutputTokens: 0,
+            },
+            promptFeedback: rawResult.prompt_feedback,
+          };
+        },
+      });
+
+      return {
+        model: this.model,
+        apiVersion: this.apiVersion,
+        answers: poolRes.value.answers,
+        latencyMs: Date.now() - started,
+        usage: poolRes.value.usage,
+        promptFeedback: poolRes.value.promptFeedback,
+        evaluatedAt: new Date().toISOString(),
+      };
+    } catch (err) {
+      throw normalizeDecisionError(err);
+    }
   }
 
   async evaluateYesNo(input: string, key: string, spec: NoulQuestionSpec) {

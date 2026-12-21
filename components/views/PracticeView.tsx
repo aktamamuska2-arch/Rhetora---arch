@@ -2,7 +2,18 @@
 
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, CheckCircle2, Loader2, Search, X, XCircle } from 'lucide-react';
+import {
+  ArrowRight,
+  CalendarClock,
+  CheckCircle2,
+  Layers,
+  Loader2,
+  Repeat,
+  Search,
+  Sparkles,
+  X,
+  XCircle,
+} from 'lucide-react';
 import { motion } from 'motion/react';
 import { useRhetora } from '@/components/AppContext';
 import {
@@ -14,14 +25,46 @@ import {
   buildAdaptiveRecommendations,
   ERROR_CATEGORY_LABELS,
 } from '@/lib/rhetora/adaptive';
+import {
+  buildAdaptiveRemediation,
+  buildAllStageQuestionGroups,
+  buildTransferCheckPack,
+} from '@/lib/learning';
+import { STAGE_1_CHAPTERS } from '@/lib/rhetora/curriculum';
 import { evaluateAnswer } from '@/lib/rhetora/evaluation';
 import { vectorStore } from '@/lib/intelligence/vector-store';
 import type { VectorSearchResult } from '@/lib/intelligence/types';
+import { getCanonicalEntityBySkillId } from '@/lib/graph';
+import type { InterventionOutcome, OrchestrationCycleResult } from '@/lib/graph/types';
 import { PassagePane } from '@/components/PassagePane';
 import { ExerciseRenderer, isResponseReady } from '@/components/exercises/ExerciseRenderer';
+import { ExtensiveReconstructionPanel } from '@/components/views/ExtensiveReconstructionPanel';
 import type { EvaluationResult, Question, UserResponse } from '@/lib/rhetora/types';
 
-export function PracticeView() {
+const INTERVENTION_OUTCOME_LABELS: Record<InterventionOutcome, string> = {
+  pending: 'Menunggu evaluasi ulang',
+  immediate_gain: 'Peningkatan awal',
+  sustained_gain: 'Peningkatan berkelanjutan',
+  cross_context_consistent: 'Konsisten lintas konteks',
+  transfer_verified: 'Transfer terverifikasi',
+  no_gain: 'Perlu penyesuaian strategi',
+};
+
+const RETENTION_STATUS_LABELS = {
+  new: 'Baru dijadwalkan',
+  scheduled: 'Terjadwal',
+  due: 'Jatuh tempo sekarang',
+  strengthened: 'Diperkuat mandiri',
+  needs_reinforcement: 'Perlu penguatan',
+} as const;
+
+export function PracticeView({
+  initialTab = 'hub',
+  initialPassageId,
+}: {
+  initialTab?: 'hub' | 'extensive' | 'bank';
+  initialPassageId?: string;
+}) {
   const {
     passages,
     questions,
@@ -31,9 +74,15 @@ export function PracticeView() {
     updatePreferences,
     intelligenceConfig,
     recordAttempt,
+    diagnosticGraph,
+    lastDiagnosticTrigger,
+    runAdaptiveDiagnosis,
+    startTargetedIntervention,
+    hybridOverview,
+    activeLearnerId,
   } = useRhetora();
 
-  const [tab, setTab] = useState<'hub' | 'bank'>('hub');
+  const [tab, setTab] = useState<'hub' | 'extensive' | 'bank'>(initialTab);
   const [domainFilter, setDomainFilter] = useState<string>('all');
   const [typeFilter, setTypeFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -42,13 +91,29 @@ export function PracticeView() {
   const [searchNote, setSearchNote] = useState<string | null>(null);
   const [searchHits, setSearchHits] = useState<VectorSearchResult[] | null>(null);
   const [activeQuestion, setActiveQuestion] = useState<Question | null>(null);
+  const [activeSourceLabel, setActiveSourceLabel] = useState<string>('Latihan Terarah');
   const [draftAnswer, setDraftAnswer] = useState<UserResponse | undefined>(undefined);
   const [feedback, setFeedback] = useState<EvaluationResult | null>(null);
+  const [diagnosing, setDiagnosing] = useState(false);
+  const [activeDiagnosis, setActiveDiagnosis] = useState<OrchestrationCycleResult | null>(null);
+  const [interventionNote, setInterventionNote] = useState<string | null>(null);
 
   const recommendations = useMemo(
     () => buildAdaptiveRecommendations(skills, questions, attempts, 6),
     [skills, questions, attempts]
   );
+
+  const allGroups = useMemo(
+    () => buildAllStageQuestionGroups(STAGE_1_CHAPTERS, questions, passages),
+    [passages, questions]
+  );
+
+  const remediationPlans = useMemo(() => {
+    const struggling = recommendations.filter((r) => r.state === 'STRUGGLING');
+    return struggling.map((rec) =>
+      buildAdaptiveRemediation(rec.skillId, allGroups, attempts, activeLearnerId)
+    );
+  }, [activeLearnerId, allGroups, attempts, recommendations]);
 
   const recentMistakes = useMemo(() => {
     const qMap = new Map(questions.map((q) => [q.id, q]));
@@ -132,7 +197,6 @@ export function PracticeView() {
         meta.documentCount > 0;
 
       if (!useSemantic) {
-        // Fallback to fast local lexical search over approved questions + passages
         const qLower = q.toLowerCase();
         const pMap = new Map(passages.map((p) => [p.id, p]));
         const tokens = qLower.split(/\s+/).filter((t) => t.length >= 2);
@@ -225,10 +289,31 @@ export function PracticeView() {
     setSearchNote(null);
   };
 
-  const openPracticeQuestion = (q: Question) => {
+  const openPracticeQuestion = (q: Question, sourceLabel = 'Latihan Terarah') => {
     setActiveQuestion(q);
+    setActiveSourceLabel(sourceLabel);
     setDraftAnswer(undefined);
     setFeedback(null);
+    setActiveDiagnosis(null);
+    setInterventionNote(null);
+  };
+
+  const startRetentionReviewForSkill = (skillId: string, skillLabel: string) => {
+    const transfer = buildTransferCheckPack(
+      skillId,
+      passages,
+      questions,
+      attempts,
+      activeLearnerId,
+      2
+    );
+    const chosen = transfer.transferQuestions[0] ?? questions.find((q) => q.skillId === skillId);
+    if (chosen) {
+      openPracticeQuestion(
+        chosen,
+        `Tinjauan Retensi Berjarak · ${skillLabel} (${transfer.isGenuineUnseenTransfer ? 'Teks Baru' : 'Penguatan'})`
+      );
+    }
   };
 
   const activePassage = activeQuestion
@@ -239,6 +324,8 @@ export function PracticeView() {
     if (!activeQuestion || feedback || !isResponseReady(activeQuestion, draftAnswer)) return;
     const res = evaluateAnswer(activeQuestion, draftAnswer!);
     setFeedback(res);
+    setActiveDiagnosis(null);
+    setInterventionNote(null);
     await recordAttempt({
       question: activeQuestion,
       lessonType: 'practice_review',
@@ -249,6 +336,49 @@ export function PracticeView() {
       responseTimeMs: 8000,
       errorCategory: res.errorCategory,
     });
+  };
+
+  const handleRequestDiagnosis = async () => {
+    if (!activeQuestion || !feedback || diagnosing) return;
+    const comp = getCanonicalEntityBySkillId(activeQuestion.skillId);
+    if (!comp) return;
+    setDiagnosing(true);
+    setInterventionNote(null);
+    try {
+      const cycle = await runAdaptiveDiagnosis({
+        competencyId: comp.id,
+        question: activeQuestion,
+        learnerAnswer:
+          typeof draftAnswer === 'string'
+            ? draftAnswer
+            : JSON.stringify(draftAnswer ?? ''),
+        deterministicCorrect: feedback.correct,
+        deterministicErrorCategory: feedback.errorCategory,
+        explicitRequest: true,
+        useRemoteAI: true,
+      });
+      setActiveDiagnosis(cycle);
+    } finally {
+      setDiagnosing(false);
+    }
+  };
+
+  const handleStartTargetedIntervention = async () => {
+    if (!activeDiagnosis?.interventionPlan) return;
+    const plan = activeDiagnosis.interventionPlan;
+    await startTargetedIntervention({
+      competencyId: plan.targetCompetencyId,
+      plan,
+      baselineContextDomain: activePassage?.domainId,
+    });
+    const nextQ = questions.find((q) => plan.recommendedQuestionIds.includes(q.id));
+    if (nextQ) {
+      openPracticeQuestion(nextQ, `Intervensi Terarah · ${plan.strategyLabel}`);
+    } else {
+      setInterventionNote(
+        'Intervensi tercatat. Belum ada soal konteks segar tersisa — buka Generator AI untuk membuat latihan tervalidasi.'
+      );
+    }
   };
 
   if (activeQuestion && activePassage) {
@@ -263,7 +393,7 @@ export function PracticeView() {
             ← Kembali ke Practice Hub
           </button>
           <span className="text-xs text-[var(--ink-muted)]">
-            Latihan Terarah · {EXERCISE_TYPE_LABELS[activeQuestion.type]}
+            {activeSourceLabel} · {EXERCISE_TYPE_LABELS[activeQuestion.type]}
           </span>
         </div>
 
@@ -322,7 +452,94 @@ export function PracticeView() {
                 </p>
               </div>
             )}
-            <div className="flex justify-end gap-2 pt-2">
+
+            {feedback && !feedback.correct && lastDiagnosticTrigger?.shouldEscalate && !activeDiagnosis && (
+              <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3.5 text-xs flex flex-col gap-2">
+                <p className="text-[var(--ink)] font-medium">
+                  Pola kesulitan mulai terlihat pada kompetensi ini.
+                </p>
+                <p className="text-[var(--ink-secondary)] leading-relaxed">
+                  {lastDiagnosticTrigger.summaryId}
+                </p>
+              </div>
+            )}
+
+            {activeDiagnosis && (
+              <div className="rounded-lg border border-[var(--accent)]/40 bg-[var(--surface-muted)]/60 p-4 text-xs flex flex-col gap-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[var(--ink)] flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-[var(--accent)]" />
+                    Diagnosis &amp; Rencana Latihan
+                  </span>
+                  {activeDiagnosis.degradedProviders.length > 0 && (
+                    <span className="text-[11px] text-amber-400">
+                      Mode deterministik/parsial
+                    </span>
+                  )}
+                </div>
+
+                {activeDiagnosis.diagnosticExplanation ? (
+                  <div className="flex flex-col gap-1.5 text-[var(--ink-secondary)] leading-relaxed">
+                    <p className="text-[var(--ink)]">{activeDiagnosis.diagnosticExplanation.summary}</p>
+                    {activeDiagnosis.diagnosticExplanation.suspectedMisunderstanding && (
+                      <p>
+                        <strong>Dugaan kendala:</strong>{' '}
+                        {activeDiagnosis.diagnosticExplanation.suspectedMisunderstanding}
+                      </p>
+                    )}
+                    {activeDiagnosis.diagnosticExplanation.alternativeExplanation && (
+                      <p className="text-[var(--ink-muted)]">
+                        <strong>Kemungkinan lain (hipotesis):</strong>{' '}
+                        {activeDiagnosis.diagnosticExplanation.alternativeExplanation}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-[var(--ink-secondary)] leading-relaxed">
+                    {activeDiagnosis.interventionPlan?.selectionReason ??
+                      'Evaluasi selesai secara deterministik berdasarkan riwayat bukti nyata.'}
+                  </p>
+                )}
+
+                {activeDiagnosis.interventionPlan && (
+                  <div className="border-t border-[var(--border)] pt-2.5 flex flex-col gap-2">
+                    <div>
+                      <p className="text-[var(--ink)] font-medium">
+                        Langkah berikutnya: {activeDiagnosis.interventionPlan.strategyLabel}
+                      </p>
+                      <p className="text-[var(--ink-muted)] mt-0.5">
+                        {activeDiagnosis.interventionPlan.resourceAction === 'use_existing_library'
+                          ? `${activeDiagnosis.interventionPlan.recommendedQuestionIds.length} soal konteks baru siap dipakai.`
+                          : 'Soal konteks segar masih terbatas di pustaka.'}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {activeDiagnosis.interventionPlan.resourceAction === 'use_existing_library' ? (
+                        <button
+                          type="button"
+                          onClick={() => void handleStartTargetedIntervention()}
+                          className="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-slate-950 font-semibold text-xs hover:opacity-90"
+                        >
+                          Mulai Latihan Terarah →
+                        </button>
+                      ) : (
+                        <Link
+                          href="/generator"
+                          className="px-3 py-1.5 rounded-lg border border-[var(--accent)] text-[var(--accent)] font-medium text-xs hover:bg-[var(--accent)]/10"
+                        >
+                          Buat Soal Tervalidasi →
+                        </Link>
+                      )}
+                    </div>
+                  </div>
+                )}
+                {interventionNote && (
+                  <p className="text-[var(--ink-muted)]">{interventionNote}</p>
+                )}
+              </div>
+            )}
+
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
               {!feedback ? (
                 <button
                   type="button"
@@ -333,13 +550,30 @@ export function PracticeView() {
                   Periksa Jawaban
                 </button>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => setActiveQuestion(null)}
-                  className="px-5 py-2.5 rounded-lg bg-[var(--ink)] text-[var(--surface)] text-sm font-semibold"
-                >
-                  Selesai Tinjau
-                </button>
+                <>
+                  {!feedback.correct && (
+                    <button
+                      type="button"
+                      onClick={() => void handleRequestDiagnosis()}
+                      disabled={diagnosing}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg border border-[var(--border)] hover:border-[var(--accent)] text-xs font-medium text-[var(--ink)] disabled:opacity-50"
+                    >
+                      {diagnosing ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Sparkles className="w-3.5 h-3.5 text-[var(--accent)]" />
+                      )}
+                      <span>{activeDiagnosis ? 'Perbarui Diagnosis' : 'Diagnosis Mendalam'}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setActiveQuestion(null)}
+                    className="px-5 py-2.5 rounded-lg bg-[var(--ink)] text-[var(--surface)] text-sm font-semibold"
+                  >
+                    Selesai Tinjau
+                  </button>
+                </>
               )}
             </div>
           </div>
@@ -348,6 +582,11 @@ export function PracticeView() {
     );
   }
 
+  const combinedRetention = [
+    ...hybridOverview.retentionDueItems,
+    ...hybridOverview.retentionUpcomingItems,
+  ];
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 6 }}
@@ -355,20 +594,20 @@ export function PracticeView() {
       transition={{ duration: 0.22 }}
       className="flex flex-col gap-7"
     >
-      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[var(--border)] pb-6">
-        <div>
+      <header className="flex flex-col xl:flex-row xl:items-end justify-between gap-4 border-b border-[var(--border)] pb-6">
+        <div className="min-w-0">
           <p className="text-xs font-medium text-[var(--accent)] mb-1.5">
-            Pembelajaran Adaptif & Bank Soal
+            Hybrid Learning · Focus · Consolidation · Long-Term Retention
           </p>
           <h1 className="font-display text-3xl font-semibold text-[var(--ink)] tracking-tight">
-            Practice Hub
+            Practice &amp; Retention Hub
           </h1>
           <p className="text-sm text-[var(--ink-secondary)] mt-2 max-w-2xl">
-            Tinjau kembali kesalahan berulang dalam konteks teks yang berbeda atau jelajahi seluruh bank soal tervalidasi.
+            Kelola jadwal pengulangan berjarak, baca teks secara utuh dan rekonstruksi maknanya, atau jelajahi bank soal tervalidasi.
           </p>
         </div>
 
-        <div className="inline-flex items-center p-1 rounded-lg bg-[var(--surface-muted)] border border-[var(--border)] self-start">
+        <div className="inline-flex flex-wrap sm:flex-nowrap items-center p-1 rounded-lg bg-[var(--surface-muted)] border border-[var(--border)] self-start shrink-0">
           <button
             type="button"
             onClick={() => setTab('hub')}
@@ -378,7 +617,18 @@ export function PracticeView() {
                 : 'text-[var(--ink-secondary)] hover:text-[var(--ink)]'
             }`}
           >
-            Rekomendasi & Tinjauan
+            Fokus &amp; Retensi ({hybridOverview.retentionDueItems.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('extensive')}
+            className={`px-3.5 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors ${
+              tab === 'extensive'
+                ? 'bg-[var(--surface)] text-[var(--ink)] shadow-sm'
+                : 'text-[var(--ink-secondary)] hover:text-[var(--ink)]'
+            }`}
+          >
+            Baca Ekstensif &amp; Rekonstruksi
           </button>
           <button
             type="button"
@@ -394,84 +644,232 @@ export function PracticeView() {
         </div>
       </header>
 
-      {tab === 'hub' ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <section className="lg:col-span-7 bg-[var(--surface)] border border-[var(--border)] rounded-xl p-6 flex flex-col gap-4">
-            <h2 className="font-display text-xl font-semibold text-[var(--ink)]">
-              Rekomendasi Keterampilan
-            </h2>
-            {recommendations.length === 0 ? (
-              <div className="py-6 text-sm text-[var(--ink-secondary)] flex flex-col gap-3">
+      {tab === 'hub' && (
+        <div className="flex flex-col gap-6">
+          {/* Spaced Long-Term Retention Queue */}
+          <section className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-6 flex flex-col gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-display text-xl font-semibold text-[var(--ink)] flex items-center gap-2">
+                  <Repeat className="w-4 h-4 text-[var(--accent)]" aria-hidden="true" />
+                  <span>Antrean Long-Term Retention (Pengulangan Berjarak)</span>
+                </h2>
+                <p className="text-xs text-[var(--ink-secondary)] mt-1">
+                  Jadwal adaptif (1, 3, 7, 14, 30 hari) memperpanjang interval saat recall mandiri dan memperpendeknya bila terjadi kendala.
+                </p>
+              </div>
+              <span className="font-mono-num text-xs text-[var(--ink-muted)]">
+                {hybridOverview.retentionDueItems.length} jatuh tempo · {hybridOverview.retentionUpcomingItems.length} terjadwal
+              </span>
+            </div>
+
+            {combinedRetention.length === 0 ? (
+              <div className="py-4 text-sm text-[var(--ink-secondary)] flex flex-col gap-2">
                 <p>
-                  Belum ada riwayat keterampilan. Selesaikan satu pelajaran di Stage I agar mesin adaptif dapat menyusun rekomendasi prioritas.
+                  Belum ada jadwal retensi berjarak. Selesaikan latihan atau Question Group pertama agar Rhetora mulai melacak retensi jangka panjang Anda.
                 </p>
                 <Link
                   href="/path"
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)] hover:underline"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)] hover:underline self-start"
                 >
                   Buka Jalur Belajar <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
               </div>
             ) : (
-              <div className="divide-y divide-[var(--border)]">
-                {recommendations.map((rec) => (
-                  <div key={rec.skillId} className="py-4 first:pt-0 last:pb-0 flex flex-col gap-2">
-                    <div className="flex items-center justify-between gap-3">
-                      <h3 className="text-sm font-semibold text-[var(--ink)]">{rec.label}</h3>
-                      <span className="font-mono-num text-[11px] font-medium text-[var(--accent)]">
-                        {rec.state}
-                      </span>
-                    </div>
-                    <p className="text-xs text-[var(--ink-secondary)]">{rec.reasonId}</p>
-                    {rec.recommendedQuestions[0] && (
-                      <div>
-                        <button
-                          type="button"
-                          onClick={() => openPracticeQuestion(rec.recommendedQuestions[0])}
-                          className="text-xs font-semibold text-[var(--accent)] hover:underline"
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {combinedRetention.slice(0, 6).map((item) => (
+                  <div
+                    key={item.id}
+                    className="rounded-lg border border-[var(--border)] bg-[var(--canvas)]/50 p-4 flex flex-col justify-between gap-3"
+                  >
+                    <div className="flex flex-col gap-1.5">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-semibold text-[var(--ink)]">{item.skillLabel}</span>
+                        <span
+                          className={`font-mono-num text-[11px] font-medium ${
+                            item.retentionStatus === 'due' ||
+                            item.retentionStatus === 'needs_reinforcement'
+                              ? 'text-[var(--accent)]'
+                              : 'text-[var(--ink-muted)]'
+                          }`}
                         >
-                          Mulai latihan konteks segar →
-                        </button>
+                          {RETENTION_STATUS_LABELS[item.retentionStatus]}
+                        </span>
                       </div>
-                    )}
+                      <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
+                        {item.dueReason}
+                      </p>
+                      <p className="text-xs text-[var(--ink)]">
+                        <strong>Poin recall:</strong> {item.promptToRecall}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-2.5 text-[11px] text-[var(--ink-muted)]">
+                      <span className="font-mono-num inline-flex items-center gap-1">
+                        <CalendarClock className="w-3.5 h-3.5" aria-hidden="true" />
+                        Terakhir: {new Date(item.lastPracticedAt).toLocaleDateString('id-ID')} · Interval {item.currentIntervalDays} hari
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => startRetentionReviewForSkill(item.skillId, item.skillLabel)}
+                        className="text-xs font-semibold text-[var(--accent)] hover:underline"
+                      >
+                        Mulai Tinjauan Retensi →
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
             )}
           </section>
 
-          <section className="lg:col-span-5 bg-[var(--surface)] border border-[var(--border)] rounded-xl p-6 flex flex-col gap-4">
-            <h2 className="font-display text-xl font-semibold text-[var(--ink)]">
-              Tinjauan Kesalahan Terbaru
-            </h2>
-            {recentMistakes.length === 0 ? (
-              <p className="text-sm text-[var(--ink-secondary)] py-6 leading-relaxed">
-                Tidak ada kesalahan yang menunggu ditinjau. Teruskan latihan lintas domain untuk menguji konsistensi pemahaman.
-              </p>
-            ) : (
-              <div className="divide-y divide-[var(--border)]">
-                {recentMistakes.map(({ attempt, question }) => (
-                  <div key={attempt.id} className="py-3 first:pt-0 last:pb-0 flex flex-col gap-1.5">
-                    <p className="text-xs text-[var(--ink-muted)]">
-                      {attempt.errorCategory
-                        ? ERROR_CATEGORY_LABELS[attempt.errorCategory]
-                        : question.skillLabel}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <section className="lg:col-span-7 bg-[var(--surface)] border border-[var(--border)] rounded-xl p-6 flex flex-col gap-4">
+              <h2 className="font-display text-xl font-semibold text-[var(--ink)]">
+                Rekomendasi Keterampilan &amp; Remediasi Prasyarat
+              </h2>
+              {recommendations.length === 0 ? (
+                <div className="py-6 text-sm text-[var(--ink-secondary)] flex flex-col gap-3">
+                  <p>
+                    Belum ada riwayat keterampilan. Selesaikan satu pelajaran di Stage I agar mesin adaptif dapat menyusun rekomendasi prioritas.
+                  </p>
+                  <Link
+                    href="/path"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)] hover:underline"
+                  >
+                    Buka Jalur Belajar <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              ) : (
+                <div className="divide-y divide-[var(--border)]">
+                  {recommendations.map((rec) => {
+                    const rem = remediationPlans.find((r) => r.targetSkillId === rec.skillId);
+                    return (
+                      <div key={rec.skillId} className="py-4 first:pt-0 last:pb-0 flex flex-col gap-2">
+                        <div className="flex items-center justify-between gap-3">
+                          <h3 className="text-sm font-semibold text-[var(--ink)]">{rec.label}</h3>
+                          <span className="font-mono-num text-[11px] font-medium text-[var(--accent)]">
+                            {rec.state}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[var(--ink-secondary)]">{rec.reasonId}</p>
+                        {rem && rem.prerequisiteGroups.length > 0 && (
+                          <p className="text-xs text-[var(--ink-muted)]">
+                            <strong>Akar prasyarat:</strong> {rem.rationale}
+                          </p>
+                        )}
+                        <div className="flex flex-wrap items-center gap-4">
+                          {rec.recommendedQuestions[0] && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openPracticeQuestion(
+                                  rec.recommendedQuestions[0],
+                                  `Latihan Konteks Segar · ${rec.label}`
+                                )
+                              }
+                              className="text-xs font-semibold text-[var(--accent)] hover:underline"
+                            >
+                              Mulai latihan konteks segar →
+                            </button>
+                          )}
+                          {rem?.prerequisiteGroups[0] && (
+                            <Link
+                              href={`/lesson/${rem.prerequisiteGroups[0].chapterId}/guided_practice?groupId=${rem.prerequisiteGroups[0].id}`}
+                              className="text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink)] inline-flex items-center gap-1"
+                            >
+                              <Layers className="w-3.5 h-3.5" aria-hidden="true" />
+                              Latih prasyarat ({rem.prerequisiteGroups[0].skillLabel})
+                            </Link>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            <section className="lg:col-span-5 bg-[var(--surface)] border border-[var(--border)] rounded-xl p-6 flex flex-col gap-4">
+              <h2 className="font-display text-xl font-semibold text-[var(--ink)]">
+                Tinjauan Kesalahan Terbaru
+              </h2>
+              {recentMistakes.length === 0 ? (
+                <p className="text-sm text-[var(--ink-secondary)] py-6 leading-relaxed">
+                  Tidak ada kesalahan yang menunggu ditinjau. Teruskan latihan lintas domain untuk menguji konsistensi pemahaman.
+                </p>
+              ) : (
+                <div className="divide-y divide-[var(--border)]">
+                  {recentMistakes.map(({ attempt, question }) => (
+                    <div key={attempt.id} className="py-3 first:pt-0 last:pb-0 flex flex-col gap-1.5">
+                      <p className="text-xs text-[var(--ink-muted)]">
+                        {attempt.errorCategory
+                          ? ERROR_CATEGORY_LABELS[attempt.errorCategory]
+                          : question.skillLabel}
+                      </p>
+                      <p className="text-sm text-[var(--ink)] line-clamp-2">{question.prompt}</p>
+                      <button
+                        type="button"
+                        onClick={() => openPracticeQuestion(question, 'Tinjauan Kesalahan')}
+                        className="self-start text-xs font-medium text-[var(--accent)] hover:underline"
+                      >
+                        Coba ulang soal ini →
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+
+          {diagnosticGraph.interventions.length > 0 && (
+            <section className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-6 flex flex-col gap-3">
+              <h2 className="font-display text-lg font-semibold text-[var(--ink)]">
+                Pelacakan Intervensi &amp; Evaluasi Ulang
+              </h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                {diagnosticGraph.interventions.slice(0, 6).map((item) => (
+                  <div
+                    key={item.id}
+                    className="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/40 p-3.5 text-xs flex flex-col gap-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-medium text-[var(--ink)]">{item.strategy}</span>
+                      <span className="font-mono-num text-[11px] text-[var(--accent)]">
+                        {INTERVENTION_OUTCOME_LABELS[item.outcome]}
+                      </span>
+                    </div>
+                    <p className="text-[var(--ink-muted)] font-mono-num">
+                      Sebelum:{' '}
+                      {typeof item.beforeEstimate === 'number'
+                        ? `${Math.round(item.beforeEstimate * 100)}%`
+                        : '—'}{' '}
+                      · Sesudah:{' '}
+                      {typeof item.afterEstimate === 'number'
+                        ? `${Math.round(item.afterEstimate * 100)}%`
+                        : '—'}
                     </p>
-                    <p className="text-sm text-[var(--ink)] line-clamp-2">{question.prompt}</p>
-                    <button
-                      type="button"
-                      onClick={() => openPracticeQuestion(question)}
-                      className="self-start text-xs font-medium text-[var(--accent)] hover:underline"
-                    >
-                      Coba ulang soal ini →
-                    </button>
+                    {item.transferContextDomain && (
+                      <p className="text-emerald-400">
+                        Konteks baru: {item.transferContextDomain}
+                      </p>
+                    )}
                   </div>
                 ))}
               </div>
-            )}
-          </section>
+            </section>
+          )}
         </div>
-      ) : (
+      )}
+
+      {tab === 'extensive' && (
+        <ExtensiveReconstructionPanel
+          initialPassageId={initialPassageId}
+          onOpenQuestion={(q) => openPracticeQuestion(q, 'Transfer Assessment · Teks Baru')}
+        />
+      )}
+
+      {tab === 'bank' && (
         <section className="flex flex-col gap-5">
           <form
             onSubmit={(e) => void runBankSearch(e)}
@@ -612,7 +1010,7 @@ export function PracticeView() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => openPracticeQuestion(q)}
+                    onClick={() => openPracticeQuestion(q, 'Bank Soal')}
                     className="px-3.5 py-1.5 rounded-lg border border-[var(--border)] hover:border-[var(--accent)] text-xs font-medium text-[var(--ink)] whitespace-nowrap shrink-0"
                   >
                     Latih

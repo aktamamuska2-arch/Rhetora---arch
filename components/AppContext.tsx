@@ -9,24 +9,37 @@ import type {
   LessonType,
   Passage,
   Question,
-  SessionProviderCredentials,
   SessionSummary,
   SkillMasteryRecord,
   TestSessionRecord,
   UserPreferences,
   UserResponse,
 } from '@/lib/rhetora/types';
-import type { ExperimentRecord, IntelligenceConfig } from '@/lib/intelligence/types';
+import type { ExperimentRecord, IntelligenceConfig, VectorSearchResult } from '@/lib/intelligence/types';
+import { vectorStore } from '@/lib/intelligence/vector-store';
 import type {
+  AssessmentSignal,
+  DiagnosticExplanation,
+  DiagnosticTriggerResult,
   EvidenceRecord,
   GraphProposal,
+  InterventionPlan,
+  InterventionRecord,
   LearnerDiagnosticGraph,
+  OrchestrationCycleResult,
   ProposalStatus,
+  ReviewAuthority,
 } from '@/lib/graph/types';
 import {
+  buildCompetencyAwareRetrievalQuery,
   buildEvidenceFromAttempt,
   createEmptyLearnerDiagnosticGraph,
   createGraphProposal,
+  deduplicateEvidenceRecords,
+  evaluateDiagnosticTrigger,
+  evaluateInterventionEffectiveness,
+  rehydrateLearnerDiagnosticGraph,
+  runDiagnosticCycle,
   transitionProposalStatus,
   updateLearnerDiagnosticGraph,
   type CreateProposalInput,
@@ -40,6 +53,7 @@ import {
   deleteGraphProposal,
   loadInitialSnapshot,
   persistAISettings,
+  persistActiveLearnerId,
   persistAttemptAndSkill,
   persistEvidenceAndDiagnostic,
   persistExperimentRecord,
@@ -48,11 +62,27 @@ import {
   persistIntelligenceConfig,
   persistLessonProgress,
   persistPreferences,
+  persistReconstructionSubmission,
+  persistRetentionAndGroupState,
   persistTestSession,
   resetUserProgress,
 } from '@/lib/rhetora/storage';
 import { calculateExerciseXp, updateSkillMastery } from '@/lib/rhetora/adaptive';
+import { STAGE_1_CHAPTERS } from '@/lib/rhetora/curriculum';
 import { SEED_PASSAGES, SEED_QUESTIONS } from '@/lib/rhetora/seed';
+import {
+  buildAllStageQuestionGroups,
+  buildHybridLearningOverview,
+  buildReconstructionPrompt,
+  deriveLearnerGroupState,
+  evaluateReconstructionDeterministic,
+  updateRetentionScheduleItem,
+  type HybridLearningOverview,
+  type LearnerGroupState,
+  type ReconstructionAspect,
+  type ReconstructionSubmission,
+  type RetentionScheduleItem,
+} from '@/lib/learning';
 
 interface RecordAttemptInput {
   question: Question;
@@ -63,6 +93,17 @@ interface RecordAttemptInput {
   usedHint: boolean;
   responseTimeMs: number;
   errorCategory?: ErrorCategory;
+  groupId?: string;
+}
+
+export interface RunAdaptiveDiagnosisInput {
+  competencyId: string;
+  question?: Question;
+  learnerAnswer?: string;
+  deterministicCorrect?: boolean;
+  deterministicErrorCategory?: ErrorCategory;
+  explicitRequest?: boolean;
+  useRemoteAI?: boolean;
 }
 
 interface AppContextValue {
@@ -76,8 +117,6 @@ interface AppContextValue {
   summary: SessionSummary;
   preferences: UserPreferences;
   aiSettings: AISettingsPersisted;
-  sessionCredentials: SessionProviderCredentials;
-  setSessionCredential: (provider: keyof SessionProviderCredentials, value: string) => void;
   recordAttempt: (input: RecordAttemptInput) => Promise<number>;
   completeLesson: (
     chapterId: string,
@@ -96,14 +135,34 @@ interface AppContextValue {
   removeExperiment: (id: string) => Promise<void>;
   evidenceRecords: EvidenceRecord[];
   diagnosticGraph: LearnerDiagnosticGraph;
+  lastDiagnosticTrigger: DiagnosticTriggerResult | null;
+  latestDiagnosticCycle: OrchestrationCycleResult | null;
+  runAdaptiveDiagnosis: (input: RunAdaptiveDiagnosisInput) => Promise<OrchestrationCycleResult>;
+  startTargetedIntervention: (input: {
+    competencyId: string;
+    plan: InterventionPlan;
+    baselineContextDomain?: string;
+  }) => Promise<InterventionRecord>;
   graphProposals: GraphProposal[];
   submitGraphProposal: (input: CreateProposalInput) => Promise<GraphProposal>;
   reviewGraphProposal: (
     id: string,
     targetStatus: ProposalStatus,
-    reason: string
+    reason: string,
+    reviewMeta?: { authority: ReviewAuthority; reviewerLabel: string }
   ) => Promise<{ ok: boolean; error?: string }>;
   removeGraphProposal: (id: string) => Promise<void>;
+  activeLearnerId: string;
+  switchLearnerProfile: (learnerId: string) => Promise<void>;
+  retentionSchedule: RetentionScheduleItem[];
+  reconstructions: ReconstructionSubmission[];
+  learnerGroupStates: LearnerGroupState[];
+  hybridOverview: HybridLearningOverview;
+  submitReconstruction: (input: {
+    passage: Passage;
+    aspect: ReconstructionAspect;
+    responseText: string;
+  }) => Promise<ReconstructionSubmission>;
   resetProgress: () => Promise<void>;
 }
 
@@ -145,9 +204,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [diagnosticGraph, setDiagnosticGraph] = useState<LearnerDiagnosticGraph>(
     () => createEmptyLearnerDiagnosticGraph()
   );
+  const [lastDiagnosticTrigger, setLastDiagnosticTrigger] =
+    useState<DiagnosticTriggerResult | null>(null);
+  const [latestDiagnosticCycle, setLatestDiagnosticCycle] =
+    useState<OrchestrationCycleResult | null>(null);
   const [graphProposals, setGraphProposals] = useState<GraphProposal[]>([]);
-  // Session-only in React memory — NEVER written to localStorage or IndexedDB.
-  const [sessionCredentials, setSessionCredentials] = useState<SessionProviderCredentials>({});
+  const [activeLearnerId, setActiveLearnerId] = useState<string>('default_learner');
+  const [retentionSchedule, setRetentionSchedule] = useState<RetentionScheduleItem[]>([]);
+  const [reconstructions, setReconstructions] = useState<ReconstructionSubmission[]>([]);
+  const [learnerGroupStates, setLearnerGroupStates] = useState<LearnerGroupState[]>([]);
 
   useEffect(() => {
     let active = true;
@@ -165,27 +230,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setIntelligenceConfig(snap.intelligenceConfig);
       setExperiments(snap.experiments);
       setGraphProposals(snap.graphProposals);
+      setActiveLearnerId(snap.activeLearnerId);
+      setRetentionSchedule(snap.retentionSchedule);
+      setReconstructions(snap.reconstructions);
+      setLearnerGroupStates(snap.learnerGroupStates);
 
-      // Reconstruct or backfill isolated Learner Diagnostic Graph deterministically
-      // from stored evidence (or legacy V1.0/V1.1 attempts on first v3 upgrade).
-      let resolvedEvidence = snap.evidenceRecords;
-      if (resolvedEvidence.length === 0 && snap.attempts.length > 0) {
-        const passageDomainMap = new Map(snap.passages.map((p) => [p.id, p.domainId]));
-        resolvedEvidence = snap.attempts
-          .map((att) =>
-            buildEvidenceFromAttempt(att, passageDomainMap.get(att.passageId) ?? att.chapterId)
-          )
-          .filter((e): e is EvidenceRecord => Boolean(e));
-      }
-      setEvidenceRecords(resolvedEvidence);
-      setDiagnosticGraph(
-        updateLearnerDiagnosticGraph(
-          createEmptyLearnerDiagnosticGraph(),
-          resolvedEvidence,
-          snap.interventionHistory
-        )
-      );
+      // V1.3 safe rehydration: preserve historical snapshots & interventions while
+      // keeping derived estimates strictly consistent with deduplicated evidence records.
+      const passageDomainMap = new Map(snap.passages.map((p) => [p.id, p.domainId]));
+      const rehydrated = rehydrateLearnerDiagnosticGraph({
+        persistedCompetencies: snap.learnerCompetencies,
+        persistedHypotheses: snap.diagnosticHypotheses,
+        storedEvidence: snap.evidenceRecords,
+        interventions: snap.interventionHistory,
+        legacyAttempts: snap.attempts,
+        passageDomainMap,
+      });
 
+      setEvidenceRecords(rehydrated.evidenceRecords);
+      setDiagnosticGraph(rehydrated.diagnosticGraph);
       setHydrated(true);
     });
     return () => {
@@ -202,18 +265,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [preferences.theme]);
 
-  const setSessionCredential = useCallback(
-    (provider: keyof SessionProviderCredentials, value: string) => {
-      setSessionCredentials((prev) => ({ ...prev, [provider]: value }));
-    },
-    []
-  );
-
   const recordAttempt = useCallback(
     async (input: RecordAttemptInput): Promise<number> => {
       const now = new Date().toISOString();
+      const priorAttemptCount = attempts.filter(
+        (a) =>
+          (a.learnerId ?? 'default_learner') === activeLearnerId &&
+          a.questionId === input.question.id
+      ).length;
       const attempt: AttemptRecord = {
         id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        learnerId: activeLearnerId,
+        groupId: input.groupId,
+        activityId: `${input.lessonType}:${input.question.chapterId}`,
+        passageVersion: 'seed-v1',
         questionId: input.question.id,
         passageId: input.question.passageId,
         chapterId: input.question.chapterId,
@@ -225,6 +290,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         correct: input.correct,
         score: input.score,
         usedHint: input.usedHint,
+        assistanceUsed: input.usedHint,
+        attemptNumber: priorAttemptCount + 1,
         responseTimeMs: Math.max(0, input.responseTimeMs),
         errorCategory: input.errorCategory,
         timestamp: now,
@@ -258,20 +325,76 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       });
       setSummary(nextSummary);
 
-      // Update isolated V1.2 Learner Diagnostic Graph safely (never mutates canonical ontology).
+      // Update isolated V1.3 Learner Diagnostic Graph safely (preserving history & deduplicating).
       const passageDomain =
         passages.find((p) => p.id === attempt.passageId)?.domainId ?? attempt.chapterId;
-      const newEvidence = buildEvidenceFromAttempt(attempt, passageDomain);
+      const newEvidence = buildEvidenceFromAttempt(attempt, passageDomain, {
+        evidenceSpan: input.question.evidenceQuote,
+      });
       let nextGraph: LearnerDiagnosticGraph | null = null;
       if (newEvidence) {
-        const nextEvidenceList = [...evidenceRecords, newEvidence];
-        nextGraph = updateLearnerDiagnosticGraph(diagnosticGraph, nextEvidenceList);
+        const nextEvidenceList = deduplicateEvidenceRecords([...evidenceRecords, newEvidence]);
+        // Re-evaluate any recorded interventions for this competency using new post-intervention evidence.
+        const updatedInterventions = diagnosticGraph.interventions.map((item) =>
+          item.competencyId === newEvidence.competencyId
+            ? evaluateInterventionEffectiveness(item, nextEvidenceList)
+            : item
+        );
+        nextGraph = updateLearnerDiagnosticGraph(
+          diagnosticGraph,
+          nextEvidenceList,
+          updatedInterventions
+        );
         setEvidenceRecords(nextEvidenceList);
         setDiagnosticGraph(nextGraph);
+
+        // Run inexpensive deterministic trigger screening (NO automatic AI call here!).
+        const trigger = evaluateDiagnosticTrigger(
+          nextEvidenceList,
+          newEvidence.competencyId,
+          nextGraph
+        );
+        setLastDiagnosticTrigger(trigger);
+      }
+
+      const nextAttempts = [...attempts, attempt];
+      const existingRetention = retentionSchedule.find(
+        (r) => r.id === `${activeLearnerId}:${attempt.skillId}`
+      );
+      const nextRetention = updateRetentionScheduleItem(existingRetention, {
+        learnerId: activeLearnerId,
+        skillId: attempt.skillId,
+        skillLabel: input.question.skillLabel,
+        chapterId: attempt.chapterId,
+        groupId: input.groupId,
+        score: attempt.score,
+        correct: attempt.correct,
+        usedHint: attempt.usedHint,
+        practicedAt: new Date(now),
+      });
+      const nextRetentionList = [
+        nextRetention,
+        ...retentionSchedule.filter((r) => r.id !== nextRetention.id),
+      ];
+      setRetentionSchedule(nextRetentionList);
+
+      const allGroups = buildAllStageQuestionGroups(STAGE_1_CHAPTERS, questions, passages);
+      const matchingGroup =
+        allGroups.find((g) => g.id === input.groupId) ??
+        allGroups.find((g) => g.questionIds.includes(input.question.id));
+      const nextGroupState = matchingGroup
+        ? deriveLearnerGroupState(matchingGroup, nextAttempts, nextRetentionList, activeLearnerId)
+        : undefined;
+      if (nextGroupState) {
+        setLearnerGroupStates((prev) => [
+          nextGroupState,
+          ...prev.filter((s) => s.key !== nextGroupState.key),
+        ]);
       }
 
       try {
         await persistAttemptAndSkill(attempt, updatedSkill, nextSummary);
+        await persistRetentionAndGroupState(nextRetention, nextGroupState);
         if (nextGraph) {
           await persistEvidenceAndDiagnostic(newEvidence, nextGraph);
         }
@@ -281,7 +404,255 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       return xp;
     },
-    [diagnosticGraph, evidenceRecords, passages, skills, summary]
+    [
+      activeLearnerId,
+      attempts,
+      diagnosticGraph,
+      evidenceRecords,
+      passages,
+      questions,
+      retentionSchedule,
+      skills,
+      summary,
+    ]
+  );
+
+  const runAdaptiveDiagnosis = useCallback(
+    async (input: RunAdaptiveDiagnosisInput): Promise<OrchestrationCycleResult> => {
+      const targetCompId = input.competencyId;
+      const compEvidence = evidenceRecords.filter((e) => e.competencyId === targetCompId);
+      const trigger = evaluateDiagnosticTrigger(evidenceRecords, targetCompId, diagnosticGraph, {
+        explicitRequest: input.explicitRequest,
+      });
+
+      const signals: AssessmentSignal[] = compEvidence.slice(-4).map((ev) => ({
+        source: ev.source,
+        score: ev.score,
+        uncertaintySource: ev.uncertaintySource,
+        uncertaintyValue: ev.uncertaintyScore,
+        rubricVersion: ev.rubricVersion,
+        modelVersion: ev.modelVersion,
+      }));
+
+      const degradedProviders: string[] = [];
+      let explanation: DiagnosticExplanation | null = null;
+
+      // 1. Optional competency-aware semantic retrieval using existing Embedding 2 + VectorStore
+      let semanticHits: VectorSearchResult[] | null = null;
+      let semanticFallbackReason: string | undefined;
+      const latestErrId = compEvidence
+        .slice()
+        .reverse()
+        .find((e) => Boolean(e.errorPatternId))?.errorPatternId;
+      const queryText = buildCompetencyAwareRetrievalQuery(targetCompId, {
+        errorPatternId: latestErrId,
+        hypothesisSummary: diagnosticGraph.hypotheses.find((h) =>
+          h.targetCompetencyIds.includes(targetCompId)
+        )?.summary,
+      });
+
+      if (intelligenceConfig.embeddingEnabled) {
+        try {
+          const meta = await vectorStore.getIndexMetadata();
+          if (meta && meta.documentCount > 0) {
+            const embRes = await fetch('/api/intelligence/embed', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                action: 'query',
+                text: queryText,
+                taskFormat: 'search_query',
+                dimensions: meta.dimensions,
+              }),
+            });
+            const embData = (await embRes.json()) as { vector?: number[] };
+            if (embRes.ok && Array.isArray(embData.vector)) {
+              semanticHits = await vectorStore.search(embData.vector, queryText, {
+                topK: 16,
+                mode: 'hybrid',
+                expectedModel: meta.model,
+                expectedDimensions: meta.dimensions,
+                filters: { kinds: ['question'] },
+                hybridWeight: intelligenceConfig.hybridWeight,
+              });
+            } else {
+              semanticFallbackReason = 'Embedding 2 tidak merespons — beralih ke metadata & kata kunci lokal.';
+              degradedProviders.push('gemini-embedding-2');
+            }
+          } else {
+            semanticFallbackReason = 'Indeks semantik belum dibuat — memakai filter metadata & kata kunci lokal.';
+          }
+        } catch {
+          semanticFallbackReason = 'Gagal mengakses indeks vektor — memakai filter metadata & kata kunci lokal.';
+          degradedProviders.push('vector-store');
+        }
+      } else {
+        semanticFallbackReason = 'Embedding 2 nonaktif di Pengaturan.';
+      }
+
+      // 2. Selective AI escalation (ONLY when explicitly requested or trigger warrants ai_assisted)
+      const shouldCallRemote =
+        input.useRemoteAI !== false &&
+        Boolean(input.question) &&
+        (Boolean(input.explicitRequest) || trigger.recommendedDepth === 'ai_assisted');
+
+      if (shouldCallRemote && input.question) {
+        const passage = passages.find((p) => p.id === input.question!.passageId);
+        const targetPara = passage?.paragraphs.find(
+          (pr) => pr.label === input.question!.evidenceParagraph
+        );
+        const excerpt = targetPara
+          ? `[${targetPara.label}] ${targetPara.text}`
+          : passage?.paragraphs.slice(0, 2).map((pr) => `[${pr.label}] ${pr.text}`).join(' ') ?? '';
+
+        try {
+          const analyzeRes = await fetch('/api/diagnostic/analyze', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              competencyId: targetCompId,
+              competencyLabel: input.question.skillLabel,
+              questionPrompt: input.question.prompt,
+              questionType: input.question.type,
+              passageExcerpt: excerpt,
+              learnerAnswer: input.learnerAnswer ?? '',
+              correctAnswer:
+                'correctAnswer' in input.question
+                  ? String(input.question.correctAnswer)
+                  : '',
+              deterministicCorrect: input.deterministicCorrect,
+              deterministicErrorCategory: input.deterministicErrorCategory,
+              existingExplanation: input.question.explanationId,
+              recentErrorHistory: compEvidence
+                .filter((e) => e.errorPatternId)
+                .slice(-4)
+                .map((e) => e.errorPatternId!),
+              candidateHypotheses: diagnosticGraph.hypotheses
+                .filter((h) => h.targetCompetencyIds.includes(targetCompId))
+                .slice(0, 3)
+                .map((h) => h.summary),
+              decisionEnabled: intelligenceConfig.decisionEnabled,
+              llmEnabled: true,
+            }),
+          });
+          if (analyzeRes.ok) {
+            const data = (await analyzeRes.json()) as {
+              signals?: AssessmentSignal[];
+              explanation?: DiagnosticExplanation | null;
+              degradedProviders?: string[];
+            };
+            if (Array.isArray(data.signals)) {
+              signals.push(...data.signals);
+            }
+            if (data.explanation) {
+              explanation = data.explanation;
+            }
+            if (Array.isArray(data.degradedProviders)) {
+              degradedProviders.push(...data.degradedProviders);
+            }
+          } else {
+            degradedProviders.push('diagnostic-api');
+          }
+        } catch {
+          degradedProviders.push('diagnostic-api');
+        }
+      }
+
+      const attemptedPassageDomain = input.question
+        ? passages.find((p) => p.id === input.question!.passageId)?.domainId
+        : undefined;
+
+      const cycle = runDiagnosticCycle({
+        targetCompetencyId: targetCompId,
+        currentDiagnosticGraph: diagnosticGraph,
+        allEvidence: evidenceRecords,
+        signals,
+        availableQuestions: questions,
+        availablePassages: passages,
+        attemptedQuestionIds: attempts.map((a) => a.questionId),
+        domainId: attemptedPassageDomain,
+        executionMode: 'live_learner_activity',
+        explicitTrigger: input.explicitRequest,
+        semanticHits,
+        semanticFallbackReason,
+        diagnosticExplanation: explanation,
+        degradedProviders: [...new Set(degradedProviders)],
+      });
+
+      setDiagnosticGraph(cycle.diagnosticGraph);
+      setLatestDiagnosticCycle(cycle);
+      if (cycle.trigger) {
+        setLastDiagnosticTrigger(cycle.trigger);
+      }
+
+      try {
+        await persistEvidenceAndDiagnostic(null, cycle.diagnosticGraph);
+      } catch {
+        // Keep state in memory safely
+      }
+
+      return cycle;
+    },
+    [
+      attempts,
+      diagnosticGraph,
+      evidenceRecords,
+      intelligenceConfig.decisionEnabled,
+      intelligenceConfig.embeddingEnabled,
+      intelligenceConfig.hybridWeight,
+      passages,
+      questions,
+    ]
+  );
+
+  const startTargetedIntervention = useCallback(
+    async (input: {
+      competencyId: string;
+      plan: InterventionPlan;
+      baselineContextDomain?: string;
+    }): Promise<InterventionRecord> => {
+      const state = diagnosticGraph.competencyStates[input.competencyId];
+      const preEvidenceIds = evidenceRecords
+        .filter((e) => e.competencyId === input.competencyId)
+        .map((e) => e.id);
+      const record: InterventionRecord = {
+        id: `intrec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        competencyId: input.competencyId,
+        interventionEntityId: input.plan.interventionEntityId,
+        strategy: input.plan.strategyLabel,
+        source:
+          input.plan.resourceAction === 'use_existing_library'
+            ? 'existing_library'
+            : 'generated_validated',
+        resourceIds: input.plan.recommendedQuestionIds,
+        hypothesisId: input.plan.hypothesisId,
+        baselineContextDomain:
+          input.baselineContextDomain ??
+          state?.distinctContexts[state.distinctContexts.length - 1],
+        preEvidenceIds,
+        postEvidenceIds: [],
+        startedAt: new Date().toISOString(),
+        beforeEstimate: state?.estimate ?? null,
+        outcome: 'pending',
+        notes: input.plan.selectionReason,
+      };
+
+      const nextInterventions = [record, ...diagnosticGraph.interventions];
+      const nextGraph = updateLearnerDiagnosticGraph(
+        diagnosticGraph,
+        evidenceRecords,
+        nextInterventions
+      );
+      setDiagnosticGraph(nextGraph);
+
+      try {
+        await persistEvidenceAndDiagnostic(null, nextGraph);
+      } catch {
+        // Preserve in-memory record gracefully
+      }
+      return record;
+    },
+    [diagnosticGraph, evidenceRecords]
   );
 
   const completeLesson = useCallback(
@@ -422,24 +793,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const submitGraphProposal = useCallback(async (input: CreateProposalInput) => {
-    const proposal = createGraphProposal(input);
-    setGraphProposals((prev) => [proposal, ...prev]);
-    try {
-      await persistGraphProposal(proposal);
-    } catch {
-      // Keep in-memory proposal state if storage unavailable.
-    }
-    return proposal;
-  }, []);
+  const submitGraphProposal = useCallback(
+    async (input: CreateProposalInput) => {
+      const proposal = createGraphProposal(input, evidenceRecords);
+      setGraphProposals((prev) => [proposal, ...prev]);
+      try {
+        await persistGraphProposal(proposal);
+      } catch {
+        // Keep in-memory proposal state if storage unavailable.
+      }
+      return proposal;
+    },
+    [evidenceRecords]
+  );
 
   const reviewGraphProposal = useCallback(
-    async (id: string, targetStatus: ProposalStatus, reason: string) => {
+    async (
+      id: string,
+      targetStatus: ProposalStatus,
+      reason: string,
+      reviewMeta?: { authority: ReviewAuthority; reviewerLabel: string }
+    ) => {
       const target = graphProposals.find((p) => p.id === id);
       if (!target) {
         return { ok: false, error: 'Proposal tidak ditemukan.' };
       }
-      const res = transitionProposalStatus(target, targetStatus, reason);
+      const res = transitionProposalStatus(
+        target,
+        targetStatus,
+        reason,
+        evidenceRecords,
+        reviewMeta
+      );
       if (!res.ok) {
         return { ok: false, error: res.error };
       }
@@ -451,7 +836,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       return { ok: true };
     },
-    [graphProposals]
+    [evidenceRecords, graphProposals]
   );
 
   const removeGraphProposal = useCallback(async (id: string) => {
@@ -463,12 +848,109 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const switchLearnerProfile = useCallback(async (learnerId: string) => {
+    const clean = learnerId.trim() || 'default_learner';
+    setActiveLearnerId(clean);
+    try {
+      await persistActiveLearnerId(clean);
+    } catch {
+      // Preserve in-memory profile gracefully
+    }
+  }, []);
+
+  const submitReconstruction = useCallback(
+    async (input: {
+      passage: Passage;
+      aspect: ReconstructionAspect;
+      responseText: string;
+    }): Promise<ReconstructionSubmission> => {
+      const passageQuestions = questions.filter(
+        (q) => q.validationStatus === 'approved' && q.passageId === input.passage.id
+      );
+      const prompt = buildReconstructionPrompt(input.passage, passageQuestions, input.aspect);
+      let rubric = evaluateReconstructionDeterministic(prompt, input.passage, input.responseText);
+
+      // Optional AI semantic evaluation grounded in passage (graceful fallback if unavailable)
+      const providerPref = aiSettings.routing.learning_assistant?.provider ?? aiSettings.defaultProvider;
+      const modelPref = aiSettings.routing.learning_assistant?.model ?? 'auto';
+      try {
+        const res = await fetch('/api/learning/reconstruct', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            passageTitle: input.passage.title,
+            passageText: input.passage.paragraphs.map((p) => `[${p.label}] ${p.text}`).join('\n\n'),
+            aspect: input.aspect,
+            expectedAnchors: prompt.expectedAnchors,
+            learnerResponse: input.responseText,
+            preferredProvider: providerPref,
+            preferredModel: modelPref,
+            customBaseUrl: aiSettings.customBaseUrl,
+          }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as {
+            ok?: boolean;
+            rubric?: ReconstructionSubmission['rubric'];
+          };
+          if (data.ok && data.rubric) {
+            rubric = data.rubric;
+          }
+        }
+      } catch {
+        // Keep deterministic passage-grounded rubric seamlessly
+      }
+
+      const submission: ReconstructionSubmission = {
+        id: `recon-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        learnerId: activeLearnerId,
+        passageId: input.passage.id,
+        passageTitle: input.passage.title,
+        chapterId: prompt.chapterId,
+        aspect: input.aspect,
+        responseText: input.responseText.trim(),
+        rubric,
+        createdAt: new Date().toISOString(),
+      };
+
+      setReconstructions((prev) => [submission, ...prev]);
+      try {
+        await persistReconstructionSubmission(submission);
+      } catch {
+        // Preserve state cleanly in memory
+      }
+      return submission;
+    },
+    [activeLearnerId, aiSettings, questions]
+  );
+
+  const hybridOverview = React.useMemo(
+    () =>
+      buildHybridLearningOverview({
+        learnerId: activeLearnerId,
+        stage: 1,
+        chapters: STAGE_1_CHAPTERS,
+        passages,
+        questions,
+        attempts,
+        skills,
+        retentionSchedule,
+        reconstructions,
+      }),
+    [activeLearnerId, attempts, passages, questions, reconstructions, retentionSchedule, skills]
+  );
+
   const resetProgress = useCallback(async () => {
     setAttempts([]);
     setSkills([]);
     setLessonProgress([]);
     setTestSessions([]);
     setEvidenceRecords([]);
+    setRetentionSchedule([]);
+    setReconstructions([]);
+    setLearnerGroupStates([]);
+    setLastDiagnosticTrigger(null);
+    setLatestDiagnosticCycle(null);
     setDiagnosticGraph(createEmptyLearnerDiagnosticGraph());
     setSummary(DEFAULT_SUMMARY);
     try {
@@ -491,8 +973,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         summary,
         preferences,
         aiSettings,
-        sessionCredentials,
-        setSessionCredential,
         recordAttempt,
         completeLesson,
         saveTestSession,
@@ -506,10 +986,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         removeExperiment,
         evidenceRecords,
         diagnosticGraph,
+        lastDiagnosticTrigger,
+        latestDiagnosticCycle,
+        runAdaptiveDiagnosis,
+        startTargetedIntervention,
         graphProposals,
         submitGraphProposal,
         reviewGraphProposal,
         removeGraphProposal,
+        activeLearnerId,
+        switchLearnerProfile,
+        retentionSchedule,
+        reconstructions,
+        learnerGroupStates,
+        hybridOverview,
+        submitReconstruction,
         resetProgress,
       }}
     >

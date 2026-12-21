@@ -18,10 +18,16 @@ import type {
   LearnerCompetencyState,
   LearnerDiagnosticGraph,
 } from '@/lib/graph/types';
+import type {
+  LearnerGroupState,
+  ReconstructionSubmission,
+  RetentionScheduleItem,
+} from '@/lib/learning/types';
+import { backfillRetentionFromAttempts } from '@/lib/learning/retention';
 import { SEED_PASSAGES, SEED_QUESTIONS } from './seed';
 
 const DB_NAME = 'rhetora_db';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 
 export interface RhetoraSnapshot {
   passages: Passage[];
@@ -40,6 +46,10 @@ export interface RhetoraSnapshot {
   diagnosticHypotheses: DiagnosticHypothesis[];
   interventionHistory: InterventionRecord[];
   graphProposals: GraphProposal[];
+  retentionSchedule: RetentionScheduleItem[];
+  reconstructions: ReconstructionSubmission[];
+  learnerGroupStates: LearnerGroupState[];
+  activeLearnerId: string;
 }
 
 export const DEFAULT_INTELLIGENCE_CONFIG: IntelligenceConfig = {
@@ -66,19 +76,25 @@ export const DEFAULT_SUMMARY: SessionSummary = {
 };
 
 export const DEFAULT_AI_SETTINGS: AISettingsPersisted = {
-  defaultProvider: 'gemini',
+  defaultProvider: 'custom_openai',
   enabledProviders: {
+    custom_openai: true,
+    anthropic: false,
     gemini: true,
     openai: false,
-    anthropic: false,
-    custom_openai: false,
   },
   customBaseUrl: '',
+  failoverModels: {
+    custom_openai: [],
+    anthropic: ['claude-sonnet-4-20250514', 'claude-3-5-sonnet-latest', 'claude-3-5-haiku-latest'],
+    gemini: ['gemini-3.5-flash-lite', 'gemini-helium', 'gemini-4-hydrogen'],
+    openai: ['gpt-4o-mini'],
+  },
   routing: {
-    question_generator: { provider: 'gemini', model: 'gemini-helium' },
-    question_validator: { provider: 'gemini', model: 'gemini-helium' },
-    writing_examiner: { provider: 'gemini', model: 'gemini-helium' },
-    learning_assistant: { provider: 'gemini', model: 'gemini-helium' },
+    question_generator: { provider: 'custom_openai', model: 'auto' },
+    question_validator: { provider: 'custom_openai', model: 'auto' },
+    writing_examiner: { provider: 'custom_openai', model: 'auto' },
+    learning_assistant: { provider: 'custom_openai', model: 'auto' },
   },
 };
 
@@ -138,6 +154,16 @@ function openDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains('graphProposals')) {
         db.createObjectStore('graphProposals', { keyPath: 'id' });
+      }
+      // Stage I Hybrid Learning stores (v4)
+      if (!db.objectStoreNames.contains('retentionSchedule')) {
+        db.createObjectStore('retentionSchedule', { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains('reconstructions')) {
+        db.createObjectStore('reconstructions', { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains('learnerGroupStates')) {
+        db.createObjectStore('learnerGroupStates', { keyPath: 'key' });
       }
     };
 
@@ -223,6 +249,10 @@ export async function loadInitialSnapshot(): Promise<RhetoraSnapshot> {
       diagnosticHypotheses,
       interventionHistory,
       graphProposals,
+      retentionScheduleRaw,
+      reconstructions,
+      learnerGroupStates,
+      activeLearnerIdRaw,
     ] = await Promise.all([
       getAll<AttemptRecord>(db, 'attempts'),
       getAll<SkillMasteryRecord>(db, 'skills'),
@@ -238,14 +268,29 @@ export async function loadInitialSnapshot(): Promise<RhetoraSnapshot> {
       getAll<DiagnosticHypothesis>(db, 'diagnosticHypotheses'),
       getAll<InterventionRecord>(db, 'interventionHistory'),
       getAll<GraphProposal>(db, 'graphProposals'),
+      getAll<RetentionScheduleItem>(db, 'retentionSchedule'),
+      getAll<ReconstructionSubmission>(db, 'reconstructions'),
+      getAll<LearnerGroupState>(db, 'learnerGroupStates'),
+      getKv<string>(db, 'activeLearnerId'),
     ]);
+
+    const activeLearnerId = activeLearnerIdRaw || 'default_learner';
+    const sortedAttempts = attempts.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+    const retentionSchedule = backfillRetentionFromAttempts(
+      retentionScheduleRaw,
+      sortedAttempts,
+      activeLearnerId
+    );
+    if (retentionSchedule.length > retentionScheduleRaw.length) {
+      await putMany(db, 'retentionSchedule', retentionSchedule);
+    }
 
     db.close();
 
     return {
       passages,
       questions,
-      attempts: attempts.sort((a, b) => a.timestamp.localeCompare(b.timestamp)),
+      attempts: sortedAttempts,
       skills,
       lessonProgress,
       testSessions: testSessions.sort((a, b) => b.completedAt.localeCompare(a.completedAt)),
@@ -259,6 +304,10 @@ export async function loadInitialSnapshot(): Promise<RhetoraSnapshot> {
       diagnosticHypotheses,
       interventionHistory: interventionHistory.sort((a, b) => b.startedAt.localeCompare(a.startedAt)),
       graphProposals: graphProposals.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+      retentionSchedule,
+      reconstructions: reconstructions.sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      learnerGroupStates,
+      activeLearnerId,
     };
   } catch {
     return {
@@ -278,6 +327,10 @@ export async function loadInitialSnapshot(): Promise<RhetoraSnapshot> {
       diagnosticHypotheses: [],
       interventionHistory: [],
       graphProposals: [],
+      retentionSchedule: [],
+      reconstructions: [],
+      learnerGroupStates: [],
+      activeLearnerId: 'default_learner',
     };
   }
 }
@@ -416,6 +469,33 @@ export async function deleteGraphProposal(id: string): Promise<void> {
   db.close();
 }
 
+export async function persistRetentionAndGroupState(
+  retentionItem: RetentionScheduleItem,
+  groupState?: LearnerGroupState
+): Promise<void> {
+  const db = await openDb();
+  const tasks: Promise<void>[] = [putItem(db, 'retentionSchedule', retentionItem)];
+  if (groupState) {
+    tasks.push(putItem(db, 'learnerGroupStates', groupState));
+  }
+  await Promise.all(tasks);
+  db.close();
+}
+
+export async function persistReconstructionSubmission(
+  submission: ReconstructionSubmission
+): Promise<void> {
+  const db = await openDb();
+  await putItem(db, 'reconstructions', submission);
+  db.close();
+}
+
+export async function persistActiveLearnerId(learnerId: string): Promise<void> {
+  const db = await openDb();
+  await putKv(db, 'activeLearnerId', learnerId);
+  db.close();
+}
+
 export async function resetUserProgress(): Promise<void> {
   const db = await openDb();
   await new Promise<void>((resolve, reject) => {
@@ -430,6 +510,9 @@ export async function resetUserProgress(): Promise<void> {
         'learnerCompetencies',
         'diagnosticHypotheses',
         'interventionHistory',
+        'retentionSchedule',
+        'reconstructions',
+        'learnerGroupStates',
       ],
       'readwrite'
     );
@@ -441,6 +524,9 @@ export async function resetUserProgress(): Promise<void> {
     tx.objectStore('learnerCompetencies').clear();
     tx.objectStore('diagnosticHypotheses').clear();
     tx.objectStore('interventionHistory').clear();
+    tx.objectStore('retentionSchedule').clear();
+    tx.objectStore('reconstructions').clear();
+    tx.objectStore('learnerGroupStates').clear();
     tx.objectStore('kv').delete('summary');
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);

@@ -5,7 +5,15 @@ import type {
   RelationshipType,
 } from './types';
 
-export const CANONICAL_GRAPH_VERSION = '1.0.0';
+export const CANONICAL_GRAPH_VERSION = '1.1.0';
+
+/**
+ * Explicit compatibility mapping for legacy IDs introduced in V1.2 (v1.0.0)
+ * so existing learner evidence and references never break during taxonomy updates.
+ */
+export const LEGACY_ENTITY_ID_MAP: Readonly<Record<string, string>> = Object.freeze({
+  'dim:writing_task_response_achievement': 'dim:writing_task_response',
+});
 
 function deepFreeze<T>(obj: T): T {
   if (obj && typeof obj === 'object' && !Object.isFrozen(obj)) {
@@ -38,34 +46,70 @@ const ENTITIES: CanonicalEntity[] = [
     version: CANONICAL_GRAPH_VERSION,
   },
 
-  // ---- Official Assessment Dimensions (STRICTLY separate from competencies) ----
+  // ---- Assessment Dimensions ----
+  // Reading: Official outcome (raw score -> estimated band) is STRICTLY separated
+  // from Rhetora's internal diagnostic dimensions.
+  {
+    id: 'dim:reading_raw_outcome',
+    type: 'assessment_dimension',
+    label: 'Reading Raw Score & Estimated Band',
+    labelId: 'Skor Mentah & Estimasi Band Reading (IELTS)',
+    description:
+      'Hasil resmi IELTS Academic Reading berupa jumlah jawaban benar (0–40) yang dikonversi ke estimasi band; bukan rubrik analitik empat kriteria seperti Writing.',
+    isOfficialAssessmentDimension: true,
+    dimensionKind: 'official_outcome',
+    domainIds: ['domain:reading'],
+    version: CANONICAL_GRAPH_VERSION,
+  },
   {
     id: 'dim:reading_precision',
     type: 'assessment_dimension',
-    label: 'Reading Precision & Verification',
-    labelId: 'Presisi & Verifikasi Reading',
-    description: 'Dimensi evaluasi ketepatan pemahaman literal, parafrase, dan bukti teks Reading.',
-    isOfficialAssessmentDimension: true,
+    label: 'Internal Reading Diagnostic Precision',
+    labelId: 'Presisi Diagnostik Reading (Internal Rhetora)',
+    description:
+      'Dimensi diagnostik internal Rhetora untuk melacak ketepatan literal, parafrase, dan verifikasi bukti teks. Bukan kriteria rubrik resmi IELTS.',
+    isOfficialAssessmentDimension: false,
+    dimensionKind: 'internal_diagnostic',
     domainIds: ['domain:reading'],
+    version: CANONICAL_GRAPH_VERSION,
+  },
+  // Writing: Task 1 (Task Achievement) and Task 2 (Task Response) are STRICTLY separated.
+  {
+    id: 'dim:writing_task_achievement',
+    type: 'assessment_dimension',
+    label: 'Task Achievement (Task 1)',
+    labelId: 'Task Achievement — Task 1 (IELTS)',
+    description:
+      'Kriteria resmi IELTS Writing Task 1 untuk ketepatan ringkasan, perbandingan fitur utama, dan akurasi data visual.',
+    isOfficialAssessmentDimension: true,
+    dimensionKind: 'official_ielts_rubric',
+    writingTaskScope: ['task_1'],
+    domainIds: ['domain:writing'],
     version: CANONICAL_GRAPH_VERSION,
   },
   {
     id: 'dim:writing_task_response',
     type: 'assessment_dimension',
-    label: 'Task Response / Achievement',
-    labelId: 'Task Response / Achievement (IELTS)',
-    description: 'Dimensi rubrik resmi IELTS untuk relevansi posisi dan pengembangan argumen/fitur.',
+    label: 'Task Response (Task 2)',
+    labelId: 'Task Response — Task 2 (IELTS)',
+    description:
+      'Kriteria resmi IELTS Writing Task 2 untuk relevansi posisi, pengembangan argumen, dan jawaban menyeluruh terhadap prompt esai.',
     isOfficialAssessmentDimension: true,
+    dimensionKind: 'official_ielts_rubric',
+    writingTaskScope: ['task_2'],
     domainIds: ['domain:writing'],
     version: CANONICAL_GRAPH_VERSION,
   },
+  // Shared Writing rubrics (used across both Task 1 and Task 2 without duplication)
   {
     id: 'dim:writing_coherence_cohesion',
     type: 'assessment_dimension',
     label: 'Coherence and Cohesion',
     labelId: 'Coherence and Cohesion (IELTS)',
-    description: 'Dimensi rubrik resmi IELTS untuk alur logis, paragraf, dan penanda kohesi.',
+    description: 'Kriteria resmi IELTS Writing Task 1 & 2 untuk alur logis, paragraf, dan penanda kohesi.',
     isOfficialAssessmentDimension: true,
+    dimensionKind: 'official_ielts_rubric',
+    writingTaskScope: ['task_1', 'task_2'],
     domainIds: ['domain:writing'],
     version: CANONICAL_GRAPH_VERSION,
   },
@@ -74,8 +118,10 @@ const ENTITIES: CanonicalEntity[] = [
     type: 'assessment_dimension',
     label: 'Lexical Resource',
     labelId: 'Lexical Resource (IELTS)',
-    description: 'Dimensi rubrik resmi IELTS untuk keluasan, presisi, dan kolokasi kosakata.',
+    description: 'Kriteria resmi IELTS Writing Task 1 & 2 untuk keluasan, presisi, dan kolokasi kosakata.',
     isOfficialAssessmentDimension: true,
+    dimensionKind: 'official_ielts_rubric',
+    writingTaskScope: ['task_1', 'task_2'],
     domainIds: ['domain:writing'],
     version: CANONICAL_GRAPH_VERSION,
   },
@@ -84,8 +130,10 @@ const ENTITIES: CanonicalEntity[] = [
     type: 'assessment_dimension',
     label: 'Grammatical Range and Accuracy',
     labelId: 'Grammatical Range and Accuracy (IELTS)',
-    description: 'Dimensi rubrik resmi IELTS untuk ragam struktur kalimat dan akurasi tata bahasa.',
+    description: 'Kriteria resmi IELTS Writing Task 1 & 2 untuk ragam struktur kalimat dan akurasi tata bahasa.',
     isOfficialAssessmentDimension: true,
+    dimensionKind: 'official_ielts_rubric',
+    writingTaskScope: ['task_1', 'task_2'],
     domainIds: ['domain:writing'],
     version: CANONICAL_GRAPH_VERSION,
   },
@@ -363,22 +411,27 @@ const rel = (
   validationStatus: 'validated',
   applicableContext,
   isHypothesisOnly,
-  evidenceRefs: ['curriculum:stage1-v1'],
+  evidenceRefs: ['curriculum:stage1-v1.1'],
   version: CANONICAL_GRAPH_VERSION,
 });
 
 const RELATIONSHIPS: CanonicalRelationship[] = [
-  // Official assessment dimensions measured_by competencies
-  rel('rel:dim_lex_vocab_ctx', 'measured_by', 'dim:writing_lexical_resource', 'comp:vocab.context', 'Lexical Resource menilai ketepatan makna kosakata sesuai konteks.', ['writing']),
-  rel('rel:dim_lex_colloc', 'measured_by', 'dim:writing_lexical_resource', 'comp:vocab.collocation', 'Kolokasi dan presisi leksikal merupakan aspek inti Lexical Resource.', ['writing']),
-  rel('rel:dim_cc_cohesion', 'measured_by', 'dim:writing_coherence_cohesion', 'comp:cohesion.reference', 'Penanda rujukan dan transisi membangun kohesi paragraf.', ['writing']),
-  rel('rel:dim_cc_struct', 'measured_by', 'dim:writing_coherence_cohesion', 'comp:structure.anatomy', 'Organisasi paragraf menentukan progresi logis tulisan.', ['writing']),
-  rel('rel:dim_tr_struct', 'measured_by', 'dim:writing_task_response', 'comp:structure.anatomy', 'Kejelasan klaim utama memengaruhi kekuatan Task Response.', ['writing']),
-  rel('rel:dim_tr_evidence', 'measured_by', 'dim:writing_task_response', 'comp:evidence.selection', 'Dukungan bukti relevan memperkuat pengembangan argumen.', ['writing']),
-  rel('rel:dim_gra_clauses', 'measured_by', 'dim:writing_grammar', 'comp:syntax.clauses', 'Kontrol klausa kompleks menentukan variasi dan akurasi sintaksis.', ['writing']),
-  rel('rel:dim_read_tfng', 'measured_by', 'dim:reading_precision', 'comp:verification.fact_vs_claim', 'Presisi Reading mencakup pembedaan fakta, kontradiksi, dan ketiadaan bukti.', ['reading']),
-  rel('rel:dim_read_main', 'measured_by', 'dim:reading_precision', 'comp:comprehension.main_idea', 'Memisahkan ide pokok dari detail adalah kompetensi inti Reading.', ['reading']),
-  rel('rel:dim_read_para', 'measured_by', 'dim:reading_precision', 'comp:paraphrase.recognition', 'Sebagian besar soal Reading menguji pengenalan parafrase.', ['reading']),
+  // Official Writing criteria measured_by competencies
+  rel('rel:dim_lex_vocab_ctx', 'measured_by', 'dim:writing_lexical_resource', 'comp:vocab.context', 'Lexical Resource menilai ketepatan makna kosakata sesuai konteks.', ['writing', 'task_1', 'task_2']),
+  rel('rel:dim_lex_colloc', 'measured_by', 'dim:writing_lexical_resource', 'comp:vocab.collocation', 'Kolokasi dan presisi leksikal merupakan aspek inti Lexical Resource.', ['writing', 'task_1', 'task_2']),
+  rel('rel:dim_cc_cohesion', 'measured_by', 'dim:writing_coherence_cohesion', 'comp:cohesion.reference', 'Penanda rujukan dan transisi membangun kohesi paragraf.', ['writing', 'task_1', 'task_2']),
+  rel('rel:dim_cc_struct', 'measured_by', 'dim:writing_coherence_cohesion', 'comp:structure.anatomy', 'Organisasi paragraf menentukan progresi logis tulisan.', ['writing', 'task_1', 'task_2']),
+  rel('rel:dim_ta_evidence', 'measured_by', 'dim:writing_task_achievement', 'comp:evidence.selection', 'Task 1 menilai pemilihan data/fitur visual utama yang akurat.', ['writing', 'task_1']),
+  rel('rel:dim_tr_struct', 'measured_by', 'dim:writing_task_response', 'comp:structure.anatomy', 'Task 2 menilai kejelasan posisi dan struktur argumen.', ['writing', 'task_2']),
+  rel('rel:dim_tr_evidence', 'measured_by', 'dim:writing_task_response', 'comp:evidence.selection', 'Task 2 menilai dukungan bukti dan alasan yang relevan.', ['writing', 'task_2']),
+  rel('rel:dim_gra_clauses', 'measured_by', 'dim:writing_grammar', 'comp:syntax.clauses', 'Kontrol klausa kompleks menentukan variasi dan akurasi sintaksis.', ['writing', 'task_1', 'task_2']),
+
+  // Internal Reading diagnostic dimension -> competencies (NOT official IELTS rubric criteria)
+  rel('rel:dim_read_tfng', 'measured_by', 'dim:reading_precision', 'comp:verification.fact_vs_claim', 'Dimensi internal memantau pembedaan fakta, kontradiksi, dan ketiadaan bukti.', ['reading']),
+  rel('rel:dim_read_main', 'measured_by', 'dim:reading_precision', 'comp:comprehension.main_idea', 'Dimensi internal memantau pemisahan ide pokok dari detail.', ['reading']),
+  rel('rel:dim_read_para', 'measured_by', 'dim:reading_precision', 'comp:paraphrase.recognition', 'Dimensi internal memantau pengenalan parafrase.', ['reading']),
+  rel('rel:dim_read_ev', 'measured_by', 'dim:reading_precision', 'comp:evidence.selection', 'Dimensi internal memantau ketepatan rujukan bukti paragraf.', ['reading']),
+  rel('rel:read_diag_to_outcome', 'contributes_to', 'dim:reading_precision', 'dim:reading_raw_outcome', 'Presisi diagnostik internal membantu menjelaskan perolehan skor mentah Reading.', ['reading']),
 
   // Competency -> observable indicators
   rel('rel:ind_para_quant', 'has_indicator', 'comp:paraphrase.recognition', 'ind:distinguish_quantifier_shift', 'Pergeseran kuantifier membedakan parafrase tepat vs jebakan.', ['reading', 'writing']),
@@ -395,7 +448,7 @@ const RELATIONSHIPS: CanonicalRelationship[] = [
   rel('rel:err_ev_mismatch', 'has_error_pattern', 'comp:evidence.selection', 'err:evidence_mismatch', 'Pemilihan paragraf bukti yang keliru mengindikasikan lemahnya atribusi.', ['reading']),
   rel('rel:err_heading_detail', 'has_error_pattern', 'comp:comprehension.main_idea', 'err:heading_main_vs_detail', 'Memilih contoh sempit sebagai heading paragraf.', ['reading']),
 
-  // Pedagogical prerequisites & contributions (NOT mere correlation)
+  // Pedagogical prerequisites & contributions
   rel('rel:pre_vocab_para', 'prerequisite_of', 'comp:vocab.context', 'comp:paraphrase.recognition', 'Makna kata dalam konteks mendukung pengenalan sinonim/parafrase.', ['reading', 'writing']),
   rel('rel:pre_syntax_para', 'prerequisite_of', 'comp:syntax.clauses', 'comp:paraphrase.recognition', 'Memahami struktur klausa diperlukan untuk melihat kesetaraan aktif–pasif.', ['reading', 'writing']),
   rel('rel:pre_ev_tfng', 'prerequisite_of', 'comp:evidence.selection', 'comp:verification.fact_vs_claim', 'Menemukan bukti eksak mendahului penilaian TRUE/FALSE/NOT GIVEN.', ['reading']),
@@ -424,13 +477,18 @@ const RELATIONSHIPS: CanonicalRelationship[] = [
 
 export const CANONICAL_COMPETENCY_GRAPH: CanonicalCompetencyGraph = deepFreeze({
   version: CANONICAL_GRAPH_VERSION,
-  updatedAt: '2026-12-21T00:00:00.000Z',
+  updatedAt: '2026-12-21T06:00:00.000Z',
   entities: ENTITIES,
   relationships: RELATIONSHIPS,
 });
 
+export function resolveCanonicalEntityId(id: string): string {
+  return LEGACY_ENTITY_ID_MAP[id] ?? id;
+}
+
 export function getCanonicalEntity(id: string): CanonicalEntity | undefined {
-  return CANONICAL_COMPETENCY_GRAPH.entities.find((e) => e.id === id);
+  const resolved = resolveCanonicalEntityId(id);
+  return CANONICAL_COMPETENCY_GRAPH.entities.find((e) => e.id === resolved);
 }
 
 export function getCanonicalEntityBySkillId(skillId: string): CanonicalEntity | undefined {
@@ -450,13 +508,14 @@ export function getRelationshipsForEntity(
   direction: 'outgoing' | 'incoming' | 'both' = 'both',
   types?: RelationshipType[]
 ): CanonicalRelationship[] {
+  const resolved = resolveCanonicalEntityId(entityId);
   return CANONICAL_COMPETENCY_GRAPH.relationships.filter((r) => {
     const dirMatch =
       direction === 'outgoing'
-        ? r.fromId === entityId
+        ? r.fromId === resolved
         : direction === 'incoming'
-          ? r.toId === entityId
-          : r.fromId === entityId || r.toId === entityId;
+          ? r.toId === resolved
+          : r.fromId === resolved || r.toId === resolved;
     if (!dirMatch) return false;
     if (types && types.length > 0 && !types.includes(r.type)) return false;
     return true;
@@ -469,16 +528,27 @@ export function getCrossDomainCompetencies(): CanonicalEntity[] {
   );
 }
 
+export function getOfficialWritingDimensionsForTask(task: 'task_1' | 'task_2'): CanonicalEntity[] {
+  return CANONICAL_COMPETENCY_GRAPH.entities.filter(
+    (e) =>
+      e.type === 'assessment_dimension' &&
+      e.dimensionKind === 'official_ielts_rubric' &&
+      e.writingTaskScope?.includes(task)
+  );
+}
+
 export function getPrerequisitesFor(competencyId: string): CanonicalEntity[] {
+  const resolved = resolveCanonicalEntityId(competencyId);
   return CANONICAL_COMPETENCY_GRAPH.relationships
-    .filter((r) => r.type === 'prerequisite_of' && r.toId === competencyId)
+    .filter((r) => r.type === 'prerequisite_of' && r.toId === resolved)
     .map((r) => getCanonicalEntity(r.fromId))
     .filter((e): e is CanonicalEntity => Boolean(e));
 }
 
 export function getInterventionsFor(competencyId: string): CanonicalEntity[] {
+  const resolved = resolveCanonicalEntityId(competencyId);
   return CANONICAL_COMPETENCY_GRAPH.relationships
-    .filter((r) => r.type === 'addressed_by' && r.fromId === competencyId)
+    .filter((r) => r.type === 'addressed_by' && r.fromId === resolved)
     .map((r) => getCanonicalEntity(r.toId))
     .filter((e): e is CanonicalEntity => Boolean(e));
 }
@@ -493,8 +563,14 @@ export function validateCanonicalGraph(graph: CanonicalCompetencyGraph): {
     if (!e.id || !e.id.trim()) issues.push('Entitas memiliki ID kosong.');
     if (entityIds.has(e.id)) issues.push(`ID entitas duplikat: ${e.id}`);
     entityIds.add(e.id);
-    if (e.type === 'assessment_dimension' && !e.isOfficialAssessmentDimension) {
-      issues.push(`Assessment dimension ${e.id} harus ditandai isOfficialAssessmentDimension.`);
+    if (e.type === 'assessment_dimension' && !e.dimensionKind) {
+      issues.push(`Assessment dimension ${e.id} wajib mencantumkan dimensionKind.`);
+    }
+    if (e.dimensionKind === 'internal_diagnostic' && e.isOfficialAssessmentDimension) {
+      issues.push(`Dimensi internal ${e.id} tidak boleh ditandai isOfficialAssessmentDimension: true.`);
+    }
+    if (e.dimensionKind === 'official_ielts_rubric' && !e.isOfficialAssessmentDimension) {
+      issues.push(`Kriteria resmi ${e.id} wajib ditandai isOfficialAssessmentDimension: true.`);
     }
   }
   const relIds = new Set<string>();

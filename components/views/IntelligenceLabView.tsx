@@ -47,7 +47,7 @@ export function IntelligenceLabView() {
         <div className="flex flex-col gap-4">
           <div>
             <p className="text-xs font-medium text-[var(--accent)] mb-1.5">
-              Rhetora V1.2 · Hybrid Intelligence &amp; Governed Competency Graph
+              Rhetora V1.3 · Reliability Hardening &amp; Adaptive Reading Intelligence
             </p>
             <h1 className="font-display text-3xl font-semibold text-[var(--ink)] tracking-tight">
               Intelligence Lab

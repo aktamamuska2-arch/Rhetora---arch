@@ -4,6 +4,7 @@ import {
   getCanonicalEntityBySkillId,
   getCanonicalErrorPatternByCategory,
   getPrerequisitesFor,
+  resolveCanonicalEntityId,
 } from './canonical';
 import type { AttemptRecord } from '@/lib/rhetora/types';
 import type {
@@ -20,8 +21,9 @@ export interface DiagnosticThresholds {
   weakCeiling: number;
   highDispersionThreshold: number;
   improvingDelta: number;
-  transferEstimateFloor: number;
-  minContextsForTransfer: number;
+  consistencyEstimateFloor: number;
+  minContextsForConsistency: number;
+  minPostEvidenceForTransfer: number;
 }
 
 export const DEFAULT_DIAGNOSTIC_THRESHOLDS: DiagnosticThresholds = {
@@ -29,8 +31,9 @@ export const DEFAULT_DIAGNOSTIC_THRESHOLDS: DiagnosticThresholds = {
   weakCeiling: 0.5,
   highDispersionThreshold: 0.28,
   improvingDelta: 0.12,
-  transferEstimateFloor: 0.75,
-  minContextsForTransfer: 2,
+  consistencyEstimateFloor: 0.75,
+  minContextsForConsistency: 2,
+  minPostEvidenceForTransfer: 2,
 };
 
 function mean(values: number[]): number {
@@ -59,6 +62,35 @@ export function createEmptyLearnerDiagnosticGraph(): LearnerDiagnosticGraph {
   };
 }
 
+/**
+ * Deduplicates EvidenceRecord entries strictly by `id` and `attemptId`,
+ * protecting hydration, retries, and backfills from creating duplicate evidence.
+ */
+export function deduplicateEvidenceRecords(records: readonly EvidenceRecord[]): EvidenceRecord[] {
+  const seenIds = new Set<string>();
+  const seenAttemptIds = new Set<string>();
+  const out: EvidenceRecord[] = [];
+
+  const sorted = [...records]
+    .filter((r): r is EvidenceRecord => Boolean(r && typeof r.id === 'string' && typeof r.score === 'number' && !Number.isNaN(r.score)))
+    .sort((a, b) => (a.recordedAt || '').localeCompare(b.recordedAt || ''));
+
+  for (const rec of sorted) {
+    if (seenIds.has(rec.id)) continue;
+    if (rec.attemptId && seenAttemptIds.has(rec.attemptId)) continue;
+    const normalizedCompId = resolveCanonicalEntityId(rec.competencyId);
+    if (!getCanonicalEntity(normalizedCompId)) continue;
+    seenIds.add(rec.id);
+    if (rec.attemptId) seenAttemptIds.add(rec.attemptId);
+    out.push({
+      ...rec,
+      competencyId: normalizedCompId,
+      score: clamp01(rec.score),
+    });
+  }
+  return out;
+}
+
 export function buildEvidenceFromAttempt(
   attempt: AttemptRecord,
   contextDomain: string,
@@ -73,6 +105,7 @@ export function buildEvidenceFromAttempt(
       | 'rubricVersion'
       | 'evidenceSpan'
       | 'indicatorId'
+      | 'isSynthetic'
     >
   >
 ): EvidenceRecord | null {
@@ -95,9 +128,11 @@ export function buildEvidenceFromAttempt(
     correct: attempt.correct,
     contextDomain: contextDomain.trim() || attempt.chapterId || 'unknown',
     chapterId: attempt.chapterId,
+    passageId: attempt.passageId,
     questionId: attempt.questionId,
     attemptId: attempt.id,
     errorPatternId: errEntity?.id,
+    isSynthetic: overrides?.isSynthetic,
     modelDistribution: overrides?.modelDistribution,
     uncertaintySource: overrides?.uncertaintySource ?? 'deterministic',
     uncertaintyScore: overrides?.uncertaintyScore,
@@ -108,6 +143,12 @@ export function buildEvidenceFromAttempt(
   };
 }
 
+/**
+ * Derives competency status with a STRICT distinction between:
+ * - `insufficient_evidence`: < minEvidenceForEstimate (estimate is null)
+ * - `cross_context_consistent`: strong consistent performance across >= 2 contexts WITHOUT intervention proof
+ * - `transfer_verified`: requires a recorded intervention with verified transfer outcome
+ */
 export function deriveCompetencyStatus(
   evidence: EvidenceRecord[],
   interventions: InterventionRecord[] = [],
@@ -120,8 +161,9 @@ export function deriveCompetencyStatus(
   uncertaintySource: LearnerCompetencyState['uncertaintySource'];
   distinctContexts: string[];
 } {
-  const distinctContexts = [...new Set(evidence.map((e) => e.contextDomain).filter(Boolean))];
-  if (evidence.length < thresholds.minEvidenceForEstimate) {
+  const genuineEvidence = evidence.filter((e) => !e.isSynthetic);
+  const distinctContexts = [...new Set(genuineEvidence.map((e) => e.contextDomain).filter(Boolean))];
+  if (genuineEvidence.length < thresholds.minEvidenceForEstimate) {
     return {
       status: 'insufficient_evidence',
       estimate: null,
@@ -132,12 +174,11 @@ export function deriveCompetencyStatus(
     };
   }
 
-  const sorted = [...evidence].sort((a, b) => a.recordedAt.localeCompare(b.recordedAt));
+  const sorted = [...genuineEvidence].sort((a, b) => a.recordedAt.localeCompare(b.recordedAt));
   const scores = sorted.map((e) => clamp01(e.score));
   const avg = Number(mean(scores).toFixed(4));
   const dispersion = stdDev(scores);
 
-  // Use model-provided uncertainty only when all records actually provide it.
   const modelUncertainties = sorted
     .filter((e) => e.uncertaintySource === 'model_provided' && typeof e.uncertaintyScore === 'number')
     .map((e) => e.uncertaintyScore as number);
@@ -149,7 +190,6 @@ export function deriveCompetencyStatus(
     clamp01(hasAllModelUncertainty ? mean(modelUncertainties) : dispersion * 2).toFixed(4)
   );
 
-  // Trend from first half vs second half
   let trend: 'unknown' | 'flat' | 'improving' | 'declining' = 'flat';
   if (scores.length >= 4) {
     const mid = Math.floor(scores.length / 2);
@@ -158,29 +198,34 @@ export function deriveCompetencyStatus(
     else if (delta <= -thresholds.improvingDelta) trend = 'declining';
   }
 
-  // Context-level score gap check for inconsistency
   const contextMeans = distinctContexts.map((ctx) =>
     mean(sorted.filter((e) => e.contextDomain === ctx).map((e) => e.score))
   );
   const contextSpread =
     contextMeans.length >= 2 ? Math.max(...contextMeans) - Math.min(...contextMeans) : 0;
 
-  const verifiedInterventionTransfer = interventions.some(
-    (i) => i.outcome === 'transfer_verified'
-  );
-  const strongAcrossContexts =
-    avg >= thresholds.transferEstimateFloor &&
-    distinctContexts.length >= thresholds.minContextsForTransfer &&
+  // Transfer verified strictly requires a recorded intervention outcome = transfer_verified
+  // AND no contradictory severe failure in the latest 2 genuine observations.
+  const latestTwoScores = scores.slice(-2);
+  const hasRecentContradiction = latestTwoScores.some((s) => s < 0.4);
+  const verifiedInterventionTransfer =
+    !hasRecentContradiction &&
+    interventions.some((i) => i.outcome === 'transfer_verified');
+
+  // Strong multi-context consistency without intervention proof is `cross_context_consistent`,
+  // NEVER automatically promoted to `transfer_verified`.
+  const consistentAcrossContexts =
+    avg >= thresholds.consistencyEstimateFloor &&
+    distinctContexts.length >= thresholds.minContextsForConsistency &&
     contextSpread < 0.25 &&
     dispersion < thresholds.highDispersionThreshold;
 
   let status: CompetencyEstimateStatus;
-  if (verifiedInterventionTransfer || strongAcrossContexts) {
+  if (verifiedInterventionTransfer) {
     status = 'transfer_verified';
-  } else if (
-    dispersion >= thresholds.highDispersionThreshold ||
-    contextSpread >= 0.4
-  ) {
+  } else if (consistentAcrossContexts) {
+    status = 'cross_context_consistent';
+  } else if (dispersion >= thresholds.highDispersionThreshold || contextSpread >= 0.4) {
     status = 'inconsistent';
   } else if (avg < thresholds.weakCeiling) {
     status = 'weak';
@@ -201,21 +246,21 @@ export function deriveCompetencyStatus(
 }
 
 /**
- * Generates competing root-cause hypotheses from validated canonical relationships
- * (`may_explain`, `prerequisite_of`, `contributes_to`). Keeps supporting AND
- * contradicting evidence explicit; never claims proven causation.
+ * Generates competing root-cause hypotheses from validated canonical relationships.
+ * Keeps supporting AND contradicting evidence explicit; never claims proven causation.
  */
 export function generateRootCauseHypotheses(
   competencyStates: Record<string, LearnerCompetencyState>,
   allEvidence: EvidenceRecord[]
 ): DiagnosticHypothesis[] {
   const now = new Date().toISOString();
+  const genuineEvidence = allEvidence.filter((e) => !e.isSynthetic);
   const hypotheses: DiagnosticHypothesis[] = [];
 
   for (const state of Object.values(competencyStates)) {
     if (state.status !== 'weak' && state.status !== 'inconsistent') continue;
 
-    const compEvidence = allEvidence.filter((e) => e.competencyId === state.competencyId);
+    const compEvidence = genuineEvidence.filter((e) => e.competencyId === state.competencyId);
     const errorIds = new Set(state.relatedErrorPatternIds);
     const targetCandidates: Array<{
       rootCauseId: string;
@@ -225,7 +270,6 @@ export function generateRootCauseHypotheses(
       recommendedAction: string;
     }> = [];
 
-    // 1. Incoming `may_explain` edges pointing to observed error patterns or this competency
     for (const rel of CANONICAL_COMPETENCY_GRAPH.relationships) {
       if (rel.type !== 'may_explain') continue;
       if (!errorIds.has(rel.toId) && rel.toId !== state.competencyId) continue;
@@ -233,14 +277,12 @@ export function generateRootCauseHypotheses(
       const rootEntity = getCanonicalEntity(rel.fromId);
       if (!rootEntity) continue;
 
-      const rootEv = allEvidence.filter((e) => e.competencyId === rootEntity.id);
+      const rootEv = genuineEvidence.filter((e) => e.competencyId === rootEntity.id);
       const supporting = [
         ...compEvidence.filter((e) => e.score < 0.6 && e.errorPatternId === rel.toId).map((e) => e.id),
         ...rootEv.filter((e) => e.score < 0.6).map((e) => e.id),
       ];
-      const contradicting = [
-        ...rootEv.filter((e) => e.score >= 0.75).map((e) => e.id),
-      ];
+      const contradicting = rootEv.filter((e) => e.score >= 0.75).map((e) => e.id);
 
       targetCandidates.push({
         rootCauseId: rootEntity.id,
@@ -251,14 +293,9 @@ export function generateRootCauseHypotheses(
       });
     }
 
-    // 2. Prerequisite gaps
     const prereqs = getPrerequisitesFor(state.competencyId);
     for (const prereq of prereqs) {
-      const prereqState = competencyStates[prereq.id];
-      if (prereqState && (prereqState.status === 'developing' || prereqState.status === 'transfer_verified')) {
-        // Skip only if we already added it via may_explain; otherwise include as contradicted alternative!
-      }
-      const prereqEv = allEvidence.filter((e) => e.competencyId === prereq.id);
+      const prereqEv = genuineEvidence.filter((e) => e.competencyId === prereq.id);
       const supporting = prereqEv.filter((e) => e.score < 0.6).map((e) => e.id);
       const contradicting = prereqEv.filter((e) => e.score >= 0.75).map((e) => e.id);
 
@@ -275,12 +312,20 @@ export function generateRootCauseHypotheses(
 
     if (targetCandidates.length === 0) continue;
 
-    const generatedForComp: DiagnosticHypothesis[] = targetCandidates.map((cand) => {
+    // Limit to top 4 most informative hypotheses per competency to avoid noisy dumps
+    const capped = targetCandidates
+      .sort((a, b) => (b.supporting.length + b.contradicting.length) - (a.supporting.length + a.contradicting.length))
+      .slice(0, 4);
+
+    const generatedForComp: DiagnosticHypothesis[] = capped.map((cand) => {
       const total = cand.supporting.length + cand.contradicting.length;
       const supportRatio = total > 0 ? cand.supporting.length / total : 0.5;
-      const needsMoreEvidence = total < 3 || cand.contradicting.length > 0 && Math.abs(supportRatio - 0.5) < 0.25;
+      const needsMoreEvidence =
+        total < 3 || (cand.contradicting.length > 0 && Math.abs(supportRatio - 0.5) < 0.25);
       const uncertaintyLevel = Number(
-        clamp01(total === 0 ? 0.9 : 1 - Math.abs(supportRatio - 0.5) * 1.4 - Math.min(0.25, total * 0.04)).toFixed(3)
+        clamp01(
+          total === 0 ? 0.9 : 1 - Math.abs(supportRatio - 0.5) * 1.4 - Math.min(0.25, total * 0.04)
+        ).toFixed(3)
       );
       let status: DiagnosticHypothesis['status'] = 'active';
       if (cand.contradicting.length >= 2 && cand.supporting.length === 0) {
@@ -309,7 +354,6 @@ export function generateRootCauseHypotheses(
       };
     });
 
-    // Cross-link competing alternatives so the system never collapses prematurely to one root cause.
     for (const h of generatedForComp) {
       h.alternativeHypothesisIds = generatedForComp
         .filter((other) => other.id !== h.id)
@@ -323,8 +367,8 @@ export function generateRootCauseHypotheses(
 }
 
 /**
- * Recomputes learner diagnostic states strictly inside the isolated Learner Diagnostic Graph.
- * Never mutates CANONICAL_COMPETENCY_GRAPH.
+ * Recomputes learner diagnostic states strictly inside the isolated Learner Diagnostic Graph
+ * while preserving historical competency snapshots and intervention outcomes.
  */
 export function updateLearnerDiagnosticGraph(
   current: LearnerDiagnosticGraph,
@@ -333,27 +377,46 @@ export function updateLearnerDiagnosticGraph(
   thresholds: DiagnosticThresholds = DEFAULT_DIAGNOSTIC_THRESHOLDS
 ): LearnerDiagnosticGraph {
   const now = new Date().toISOString();
+  const dedupedEvidence = deduplicateEvidenceRecords(allEvidence);
   const byCompetency = new Map<string, EvidenceRecord[]>();
 
-  for (const ev of allEvidence) {
-    if (!getCanonicalEntity(ev.competencyId)) continue;
+  for (const ev of dedupedEvidence) {
     const list = byCompetency.get(ev.competencyId) ?? [];
     list.push(ev);
     byCompetency.set(ev.competencyId, list);
   }
 
-  const nextStates: Record<string, LearnerCompetencyState> = { ...current.competencyStates };
+  const nextStates: Record<string, LearnerCompetencyState> = {};
+
+  // Preserve historical records for any competency previously persisted even if evidence is sparse
+  for (const [compId, prev] of Object.entries(current.competencyStates)) {
+    const resolvedId = resolveCanonicalEntityId(compId);
+    if (!getCanonicalEntity(resolvedId)) continue;
+    if (!byCompetency.has(resolvedId)) {
+      nextStates[resolvedId] = {
+        ...prev,
+        competencyId: resolvedId,
+        history: Array.isArray(prev.history) ? [...prev.history] : [],
+      };
+    }
+  }
 
   for (const [compId, records] of byCompetency.entries()) {
     const prev = current.competencyStates[compId];
-    const compInterventions = interventions.filter((i) => i.competencyId === compId);
+    const compInterventions = interventions.filter(
+      (i) => resolveCanonicalEntityId(i.competencyId) === compId
+    );
     const derived = deriveCompetencyStatus(records, compInterventions, thresholds);
     const sorted = [...records].sort((a, b) => a.recordedAt.localeCompare(b.recordedAt));
     const latestTs = sorted[sorted.length - 1]?.recordedAt ?? now;
 
-    const history = prev?.history ? [...prev.history] : [];
+    const history = Array.isArray(prev?.history) ? [...prev.history] : [];
     const lastSnap = history[history.length - 1];
-    if (!lastSnap || lastSnap.observationCount !== sorted.length || lastSnap.status !== derived.status) {
+    if (
+      !lastSnap ||
+      lastSnap.observationCount !== sorted.length ||
+      lastSnap.status !== derived.status
+    ) {
       history.push({
         timestamp: latestTs,
         estimate: derived.estimate,
@@ -368,7 +431,8 @@ export function updateLearnerDiagnosticGraph(
         interventionId: i.id,
         beforeEstimate: i.beforeEstimate,
         afterEstimate: i.afterEstimate ?? null,
-        contextDomain: i.transferContextDomain ?? 'general',
+        contextDomain: i.transferContextDomain ?? i.baselineContextDomain ?? 'general',
+        outcome: i.outcome,
         verifiedTransfer: i.outcome === 'transfer_verified',
         assessedAt: i.completedAt ?? i.startedAt,
       }));
@@ -393,13 +457,86 @@ export function updateLearnerDiagnosticGraph(
     };
   }
 
-  const hypotheses = generateRootCauseHypotheses(nextStates, allEvidence);
+  const hypotheses = generateRootCauseHypotheses(nextStates, dedupedEvidence);
 
   return {
     competencyStates: nextStates,
     hypotheses,
     interventions,
-    evidenceCount: allEvidence.length,
+    evidenceCount: dedupedEvidence.length,
     updatedAt: now,
   };
+}
+
+/**
+ * Safely rehydrates the Learner Diagnostic Graph from IndexedDB:
+ * - Preserves persisted historical competency snapshots (`history`).
+ * - Deduplicates stored evidence + backfills any missing legacy attempts safely.
+ * - Recomputes current derived estimates from authoritative evidence records
+ *   so stale cached numbers can never mask newer/corrected evidence.
+ * - Gracefully skips corrupted entries.
+ */
+export function rehydrateLearnerDiagnosticGraph(input: {
+  persistedCompetencies: LearnerCompetencyState[];
+  persistedHypotheses: DiagnosticHypothesis[];
+  storedEvidence: EvidenceRecord[];
+  interventions: InterventionRecord[];
+  legacyAttempts: AttemptRecord[];
+  passageDomainMap: Map<string, string>;
+}): { evidenceRecords: EvidenceRecord[]; diagnosticGraph: LearnerDiagnosticGraph } {
+  // 1. Seed base state with persisted historical snapshots
+  const seededStates: Record<string, LearnerCompetencyState> = {};
+  for (const state of input.persistedCompetencies) {
+    if (!state || typeof state.competencyId !== 'string') continue;
+    const resolvedId = resolveCanonicalEntityId(state.competencyId);
+    if (!getCanonicalEntity(resolvedId)) continue;
+    seededStates[resolvedId] = {
+      ...state,
+      competencyId: resolvedId,
+      history: Array.isArray(state.history) ? [...state.history] : [],
+      evidenceIds: Array.isArray(state.evidenceIds) ? [...state.evidenceIds] : [],
+      distinctContexts: Array.isArray(state.distinctContexts) ? [...state.distinctContexts] : [],
+      relatedErrorPatternIds: Array.isArray(state.relatedErrorPatternIds)
+        ? [...state.relatedErrorPatternIds]
+        : [],
+      interventionIds: Array.isArray(state.interventionIds) ? [...state.interventionIds] : [],
+      reassessmentOutcomes: Array.isArray(state.reassessmentOutcomes)
+        ? [...state.reassessmentOutcomes]
+        : [],
+    };
+  }
+
+  // 2. Merge stored evidence with any legacy attempts not yet converted to evidence
+  const backfilledFromAttempts = input.legacyAttempts
+    .map((att) =>
+      buildEvidenceFromAttempt(att, input.passageDomainMap.get(att.passageId) ?? att.chapterId)
+    )
+    .filter((e): e is EvidenceRecord => Boolean(e));
+
+  const mergedEvidence = deduplicateEvidenceRecords([
+    ...input.storedEvidence,
+    ...backfilledFromAttempts,
+  ]);
+
+  // 3. Reconstruct valid interventions only
+  const cleanInterventions = input.interventions.filter(
+    (i): i is InterventionRecord =>
+      Boolean(i && typeof i.id === 'string' && typeof i.competencyId === 'string' && typeof i.startedAt === 'string')
+  );
+
+  const seedGraph: LearnerDiagnosticGraph = {
+    competencyStates: seededStates,
+    hypotheses: Array.isArray(input.persistedHypotheses) ? input.persistedHypotheses : [],
+    interventions: cleanInterventions,
+    evidenceCount: mergedEvidence.length,
+    updatedAt: new Date().toISOString(),
+  };
+
+  const diagnosticGraph = updateLearnerDiagnosticGraph(
+    seedGraph,
+    mergedEvidence,
+    cleanInterventions
+  );
+
+  return { evidenceRecords: mergedEvidence, diagnosticGraph };
 }

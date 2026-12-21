@@ -5,11 +5,14 @@ import type {
   Passage,
   Question,
 } from '@/lib/rhetora/types';
+import type { GeminiTaskWeight, KeyTokenFormat } from './tiers';
 
 export interface ProviderRequestOptions {
   provider: AIProviderId;
   model: string;
-  apiKey?: string; // session-only override for non-Gemini providers
+  fallbackModels?: string[];
+  taskWeight?: GeminiTaskWeight;
+  allowModelFallback?: boolean;
   customBaseUrl?: string;
   systemInstruction: string;
   prompt: string;
@@ -22,6 +25,10 @@ export interface ProviderTextResponse {
   provider: AIProviderId;
   model: string;
   latencyMs: number;
+  slotUsed?: number;
+  keyFormat?: KeyTokenFormat;
+  failovers?: number;
+  modelFallbackUsed?: boolean;
 }
 
 export interface ProviderErrorPayload {
@@ -52,10 +59,10 @@ export interface GenerateApiRequest {
   params: GenerationParams;
   provider: AIProviderId;
   model: string;
+  fallbackModels?: string[];
   validatorProvider?: AIProviderId;
   validatorModel?: string;
-  apiKey?: string;
-  validatorApiKey?: string;
+  validatorFallbackModels?: string[];
   customBaseUrl?: string;
   role?: AIRoleId;
 }

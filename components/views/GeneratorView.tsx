@@ -11,7 +11,9 @@ import {
 } from '@/lib/rhetora/curriculum';
 import { vectorStore } from '@/lib/intelligence/vector-store';
 import type { NoulAnswer } from '@/lib/intelligence/types';
+import { normalizeFailoverModels, resolveGenerationModelTier } from '@/lib/ai/tiers';
 import type {
+  AIProviderId,
   CefrTarget,
   DifficultyLevel,
   DomainId,
@@ -27,6 +29,11 @@ interface GenResponse {
   passageIssues?: string[];
   providerUsed: string;
   modelUsed: string;
+  slotUsed?: number;
+  failovers?: number;
+  modelFallbackUsed?: boolean;
+  validatorModelUsed?: string;
+  validatorSlotUsed?: number;
   reviewRan: boolean;
   reviewSummary?: string;
   durationMs: number;
@@ -50,7 +57,7 @@ interface DecisionQAResult {
 const ALL_TYPES = Object.keys(EXERCISE_TYPE_LABELS) as ExerciseType[];
 
 export function GeneratorView() {
-  const { aiSettings, sessionCredentials, saveGeneratedBatch, intelligenceConfig } = useRhetora();
+  const { aiSettings, saveGeneratedBatch, intelligenceConfig } = useRhetora();
 
   const [chapterId, setChapterId] = useState('ch01');
   const [domainId, setDomainId] = useState<DomainId>('environment');
@@ -78,6 +85,34 @@ export function GeneratorView() {
 
   const genRoute = aiSettings.routing.question_generator;
   const valRoute = aiSettings.routing.question_validator;
+  const [providerOverride, setProviderOverride] = useState<AIProviderId | null>(null);
+  const [geminiModelOverride, setGeminiModelOverride] = useState<string | null>(null);
+
+  const activeProvider: AIProviderId = providerOverride ?? genRoute.provider;
+  const providerChain = normalizeFailoverModels(
+    aiSettings.failoverModels?.[activeProvider]
+  );
+
+  const effectiveGenModel =
+    activeProvider === 'gemini'
+      ? (geminiModelOverride ?? (genRoute.provider === 'gemini' ? genRoute.model : 'auto')) || 'auto'
+      : activeProvider === genRoute.provider && genRoute.model !== 'auto'
+        ? genRoute.model
+        : providerChain[0] ?? 'auto';
+
+  const autoResolvedModel = resolveGenerationModelTier({
+    difficulty,
+    cefrTarget,
+    questionCount,
+    passageWordCount,
+  });
+
+  const displayTargetModel =
+    activeProvider === 'gemini' && effectiveGenModel === 'auto'
+      ? `auto → ${autoResolvedModel}`
+      : providerChain.length > 0 && activeProvider !== 'gemini'
+        ? providerChain.join(' → ')
+        : effectiveGenModel || 'default';
 
   const toggleType = (t: ExerciseType) => {
     setSelectedTypes((prev) =>
@@ -95,25 +130,19 @@ export function GeneratorView() {
     setSavedId(null);
 
     try {
-      const apiKey =
-        genRoute.provider !== 'gemini'
-          ? sessionCredentials[genRoute.provider as keyof typeof sessionCredentials]
-          : undefined;
-      const validatorApiKey =
-        valRoute.provider !== 'gemini'
-          ? sessionCredentials[valRoute.provider as keyof typeof sessionCredentials]
-          : undefined;
+      const valProvider = providerOverride ?? valRoute.provider;
+      const valChain = normalizeFailoverModels(aiSettings.failoverModels?.[valProvider]);
 
       const res = await fetch('/api/ai/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          provider: genRoute.provider,
-          model: genRoute.model,
-          validatorProvider: valRoute.provider,
-          validatorModel: valRoute.model,
-          apiKey,
-          validatorApiKey,
+          provider: activeProvider,
+          model: effectiveGenModel,
+          fallbackModels: activeProvider === 'gemini' ? undefined : providerChain,
+          validatorProvider: valProvider,
+          validatorModel: valProvider === 'gemini' ? 'gemini-3.5-flash-lite' : valRoute.model,
+          validatorFallbackModels: valProvider === 'gemini' ? undefined : valChain,
           customBaseUrl: aiSettings.customBaseUrl,
           params: {
             chapterId,
@@ -302,7 +331,7 @@ export function GeneratorView() {
           dan tinjauan kualitas AI opsional sebelum diizinkan masuk ke Bank Soal aktif.
         </p>
         <p className="text-xs text-[var(--ink-muted)] mt-2 font-mono-num">
-          Generator aktif: {genRoute.provider} ({genRoute.model || 'default'}) · Validator: {valRoute.provider}
+          Penyedia aktif: {activeProvider} ({displayTargetModel})
         </p>
       </header>
 
@@ -312,6 +341,81 @@ export function GeneratorView() {
           onSubmit={(e) => void handleGenerate(e)}
           className="lg:col-span-5 bg-[var(--surface)] border border-[var(--border)] rounded-xl p-6 flex flex-col gap-4"
         >
+          <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/35 p-3 flex flex-col gap-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-[var(--ink)]">
+                Gateway &amp; Failover Pool Aktif
+              </span>
+              <span className="text-[11px] font-mono-num text-[var(--ink-muted)]">
+                Maks. 6 Key × 3 Model
+              </span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+              {(
+                [
+                  { id: 'custom_openai', label: 'Custom OpenAI' },
+                  { id: 'anthropic', label: 'Anthropic' },
+                  { id: 'gemini', label: 'Gemini' },
+                  { id: 'openai', label: 'OpenAI' },
+                ] as Array<{ id: AIProviderId; label: string }>
+              ).map((p) => {
+                const active = activeProvider === p.id;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setProviderOverride(p.id)}
+                    className={`px-2 py-1.5 rounded-md border text-xs font-medium transition-colors ${
+                      active
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                        : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {activeProvider === 'gemini' ? (
+              <>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-1">
+                  {[
+                    { id: 'auto', label: 'Auto' },
+                    { id: 'gemini-3.5-flash-lite', label: 'Flash Lite' },
+                    { id: 'gemini-helium', label: 'Helium' },
+                    { id: 'gemini-4-hydrogen', label: 'Hydrogen' },
+                  ].map((opt) => {
+                    const active = effectiveGenModel === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setGeminiModelOverride(opt.id)}
+                        className={`px-2 py-1 rounded-md border text-[11px] font-medium transition-colors ${
+                          active
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                            : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[11px] text-[var(--ink-muted)] leading-snug">
+                  Mode Auto memilih Helium (sedang), Hydrogen (panjang/C1–C2), dan Flash Lite (audit cepat).
+                </p>
+              </>
+            ) : (
+              <p className="text-[11px] font-mono-num text-[var(--ink-muted)] leading-snug">
+                Failover:{' '}
+                {providerChain.length > 0
+                  ? providerChain.join(' → ')
+                  : 'Pakai default server env (atur hingga 3 model di Pengaturan)'}
+              </p>
+            )}
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="flex flex-col gap-1.5">
               <label htmlFor="gen-chapter" className="text-xs font-medium text-[var(--ink-secondary)]">
@@ -538,7 +642,11 @@ export function GeneratorView() {
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-[var(--border)] pb-4">
                 <div>
                   <p className="text-xs text-[var(--ink-muted)] font-mono-num">
-                    {result.providerUsed} ({result.modelUsed}) · {(result.durationMs / 1000).toFixed(1)} dtk
+                    {result.providerUsed} ({result.modelUsed}
+                    {result.slotUsed ? ` · Slot #${result.slotUsed}` : ''}
+                    {result.failovers ? ` · ${result.failovers}x zero-wait failover` : ''}
+                    {result.validatorModelUsed ? ` · Audit: ${result.validatorModelUsed}` : ''}) ·{' '}
+                    {(result.durationMs / 1000).toFixed(1)} dtk
                   </p>
                   <h2 className="font-display text-xl font-semibold text-[var(--ink)] mt-1">
                     {result.passage.title}

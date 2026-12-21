@@ -129,6 +129,77 @@ Seluruh store v1 & v2 dipertahankan utuh. Store baru khusus V1.2 (terpisah secar
 - `diagnosticHypotheses` (`keyPath: 'id'`)
 - `interventionHistory` (`keyPath: 'id'`)
 - `graphProposals` (`keyPath: 'id'`)
-Canonical Competency Graph **tidak** disimpan di store mutabel klien melainkan sebagai modul terversi read-only (`CANONICAL_GRAPH_VERSION = '1.0.0'`).
+Canonical Competency Graph **tidak** disimpan di store mutabel klien melainkan sebagai modul terversi read-only (`CANONICAL_GRAPH_VERSION = '1.1.0'`).
 
+---
 
+## Ekspansi V1.3 — Reliability Hardening & Integrated Adaptive Reading Intelligence
+
+Pembaruan inkremental V1.3 menuntaskan keandalan fondasi V1.2 dan menghubungkan *Governed Competency Graph* langsung ke alur belajar Reading Stage I tanpa memutus arsitektur lokal-pertama:
+
+```text
+/app/api/diagnostic/analyze/route.ts   # Proxy server-side terbatas: Decision 2 opsional + LLM diagnostik tergrounding
+/lib/graph/
+  canonical.ts                         # v1.1.0: pisah dim:reading_raw_outcome vs dim:reading_precision (internal),
+                                       #         Task Achievement (Task 1) vs Task Response (Task 2), LEGACY_ENTITY_ID_MAP
+  proposals.ts                         # Verifikasi bukti nyata tersimpan (non-sintetis), blokir missing confidence,
+                                       # klasifikasi exact_duplicate vs potential_overlap vs related_distinct,
+                                       # pisah proposal.source vs reviewProvenance, ekspor JSON kandidat maintainer
+  learner-diagnostic.ts                # deduplicateEvidenceRecords(), pisah cross_context_consistent vs transfer_verified,
+                                       # rehydrateLearnerDiagnosticGraph() menjaga snapshot history & intervensi
+  orchestrator.ts                      # evaluateDiagnosticTrigger() (1 salah tidak eskalasi), rankInterventionCandidates()
+                                       # (Embedding 2 hybrid + fallback metadata/keyword), evaluateInterventionEffectiveness()
+/components/views/PracticeView.tsx     # Tombol "Diagnosis Mendalam" selektif, kartu diagnosis tergrounding,
+                                       # "Mulai Latihan Terarah", dan strip pelacakan intervensi/evaluasi ulang
+/components/lab/CompetencyGraphTab.tsx # Label dimensionKind/Task 1–2, pemisahan live_learner_activity vs lab_simulation,
+                                       # pemilih EvidenceRecord nyata (tanpa ev-sample-*), & unduh kandidat JSON
+```
+
+### Status Implementasi Jujur
+- **Diimplementasikan & terintegrasi:** Ontologi v1.1.0, tata kelola proposal berbasis bukti nyata, deduplikasi & rehidrasi snapshot riwayat, `evaluateDiagnosticTrigger()`, `rankInterventionCandidates()` dengan fallback, alur `PracticeView` → `startTargetedIntervention()` → evaluasi ulang di `recordAttempt()`, dan pemisahan live vs simulasi di `/lab`.
+- **Eksperimental / opsional:** Analisis jarak jauh via `/api/diagnostic/analyze` (`gemini-decision-2` + `gemini-helium`) dan retrieval semantik `gemini-embedding-2`; keduanya terdegradasi aman jika nonaktif atau tidak tersedia.
+- **Direncanakan / belum diimplementasikan:** Penilaian penuh Writing Task 1/2, Speaking/Listening, sinkronisasi akun lintas perangkat, dan alur PR otomatis untuk promosi Canonical Graph.
+
+---
+
+## Ekspansi V1.4 — Stage I Hybrid Learning Architecture & Pedagogical Update
+
+Pembaruan V1.4 menata ulang Stage I agar menjadi sistem **Hybrid Learning** yang memadukan **Academic Reading Environment** dan **Adaptive Learning System** di atas satu fondasi modular yang dapat dipakai ulang oleh Stage II–IV di masa depan (konten Stage II–IV dan Writing tetap belum diimplementasikan).
+
+### 1. Modul Baru (`/lib/learning/`) & Endpoint Rekonstruksi
+```text
+/lib/learning/
+  types.ts             # Kontrak Stage-agnostic: QuestionGroupDefinition, LearnerGroupState,
+                       # RetentionScheduleItem, MasteryEvidenceAssessment, ReconstructionRubricResult,
+                       # HybridLearningOverview, StageCurriculumContract
+  question-groups.ts   # STAGE_1_QUESTION_GROUPS deterministik (Stage -> Chapter -> Competency ->
+                       # Question Group -> Ordered Questions), deriveLearnerGroupState() per learnerId
+  retention.ts         # Spaced Long-Term Retention scheduler (interval [1, 3, 7, 14, 30] hari),
+                       # adaptasi naik saat recall mandiri, turun saat struggle, & backfill legacy
+  mastery.ts           # Evaluasi penguasaan berbasis bukti multi-observasi, lintas teks, & kemandirian
+  engines.ts           # 7 Pedagogical Engines modular: Intensive Reading, Extensive Reading,
+                       # Guided Practice, Comprehension Reconstruction, Assessment,
+                       # Adaptive Remediation, dan Transfer Assessment (teks baru terlebih dahulu)
+  orchestrator.ts      # Hybrid Learning Orchestrator (3 intensi: Read & Explore, Build a Skill,
+                       # IELTS Practice) + kontrak kompatibilitas Stage II–IV
+  index.ts             # Barrel export
+/app/api/learning/reconstruct/route.ts
+                       # Proxy server-side opsional untuk evaluasi semantik Comprehension Reconstruction
+                       # (otomatis jatuh aman ke evaluator deterministik tergrounding bila offline)
+```
+
+### 2. Aturan Hirarki & Pengurutan Question Group
+- Setiap sesi Stage I tersusun deterministik: `Stage → Chapter → Competency → Question Group → Ordered Questions`.
+- **Tanpa pengacakan:** Question Group maupun soal di dalamnya tidak diacak; tipe soal berbeda tidak pernah dicampur sembarangan dalam satu grup (`mixed_drills` dan `TimedTestView` mengeksekusi grup secara berurutan dengan transisi dan header grup yang jelas).
+- **Pemisahan Konten vs Status Pembelajar:** Definisi grup (`QuestionGroupDefinition`) bersifat statis/kanonikal, sedangkan status belajar (`focus | consolidation | retention`) disimpan terpisah per `(learnerId, groupId)`.
+
+### 3. Persistensi IndexedDB (`rhetora_db`, v4)
+Seluruh store v1–v3 dipertahankan utuh beserta migrasi backfill otomatis dari `attempts` lama ke `retentionSchedule`:
+- `retentionSchedule` (`keyPath: 'id'`)
+- `reconstructions` (`keyPath: 'id'`)
+- `learnerGroupStates` (`keyPath: 'key'`)
+- `kv.activeLearnerId` (profil pembelajar aktif lokal, default `default_learner`)
+
+### 4. Status Jujur Tahap Masa Depan (Stage II–IV)
+- **Siap dipakai ulang:** Seluruh engine di `/lib/learning/` tidak meng-hardcode Stage I dan menerima `StageCurriculumContract`.
+- **Belum diimplementasikan:** Bab, bacaan, dan bank soal Stage II (Ch 09–16), Stage III (Ch 17–24), Stage IV (Ch 25–32), serta jalur Writing (W01–W16).

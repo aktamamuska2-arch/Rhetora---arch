@@ -1,0 +1,893 @@
+# RHETORA: STAGE I HYBRID LEARNING ARCHITECTURE & PEDAGOGICAL UPDATE
+
+## ROLE
+
+Act as a senior software architect, learning experience architect, and educational assessment engineer.
+
+You are working on the existing Rhetora repository. Your task is to evolve its current Stage I implementation into a coherent Hybrid Learning experience while establishing reusable architectural foundations for future stages.
+
+This is an UPDATE to an existing application, not a request to build a new application from scratch.
+
+You must inspect the existing repository, understand its actual architecture, data structures, curriculum, components, and current behavior before making changes.
+
+Do not blindly replace existing implementations. Preserve existing functionality and content wherever possible.
+
+---
+
+# 1. CORE PRODUCT DIRECTION
+
+Rhetora is an academic English development platform, IELTS Academic-first, designed to develop genuine academic reading and writing capabilities.
+
+Its learning experience should combine:
+
+1. Intensive Reading
+2. Extensive Reading
+3. Guided Practice
+4. Assessment
+5. Comprehension Reconstruction
+6. Adaptive Remediation
+7. Transfer Assessment
+8. Long-Term Retention
+
+The product must not become merely a question bank with an AI evaluator attached.
+
+Its purpose is to help learners understand academic texts, interpret arguments, recognize relationships between ideas, develop vocabulary in context, evaluate evidence, and eventually apply these capabilities to unfamiliar academic texts.
+
+The learning philosophy is:
+
+**Hybrid Learning: Academic Reading Environment + Adaptive Learning System.**
+
+The learner should be able to explore academic texts, focus on a particular competency, practice systematically, evaluate their understanding, and revisit previously learned skills to strengthen long-term retention.
+
+Do not force every learner through every learning mechanism in every session.
+
+The system must select appropriate learning activities based on learner intent, competency evidence, and learning state.
+
+## Non-negotiable product principles
+
+- Learning must be competency-oriented, not merely score-oriented.
+- Activities must have explicit pedagogical purposes.
+- Assessment results must contribute to learner diagnosis.
+- AI feedback must be grounded in the actual passage, question, answer, and evaluation rubric.
+- A learner must understand what they are currently focusing on.
+- A learner must also understand which previously learned competencies require long-term review.
+- Do not introduce mandatory daily streaks or forced learning routines.
+- Preserve IELTS Academic as the primary assessment context.
+- Keep existing curriculum content and validated questions intact.
+
+---
+
+# 2. IMPLEMENTATION SCOPE
+
+This update has two scopes.
+
+### A. Implement Stage I
+
+Stage I is the immediate implementation target.
+
+Improve its learning architecture, learning flow, question organization, learning evidence, learner progress, and user experience.
+
+Inspect the actual Stage I curriculum and its existing passages, questions, exercise types, and learning structure. Reuse and improve these assets instead of creating unnecessary duplicates.
+
+Do not discard, silently replace, or arbitrarily regenerate existing validated content.
+
+### B. Establish reusable foundations for Stage II–IV
+
+Stage II, Stage III, and Stage IV must eventually follow the same Hybrid Learning philosophy.
+
+However, DO NOT implement their full curriculum or generate their content now.
+
+Instead, establish reusable schemas, components, learning engines, orchestration contracts, and curriculum configuration mechanisms that allow future stages to use the same architecture.
+
+Future stages should not require an entirely different learning system.
+
+The curriculum can expand, but the underlying learning architecture should remain consistent.
+
+Do not change the established roadmap or create new chapters merely to accommodate this architectural update.
+
+---
+
+# 3. ARCHITECTURAL DECISION
+
+Use a **Modular Monolith** architecture.
+
+Do not introduce microservices or unnecessary distributed infrastructure.
+
+Keep the system modular through clear domain boundaries, reusable services, explicit interfaces, and separated data responsibilities.
+
+The architecture should conceptually distinguish:
+
+### Curriculum Domain
+- Canonical Competency Graph
+- Stage definitions
+- Chapter definitions
+- Learning objectives
+- Competency dependencies
+- Graph Proposal Registry
+
+### Content Domain
+- Academic Passage Library
+- Question Bank
+- Question Group Definitions
+- Exercise Metadata
+- Content Validation
+
+### Learning Domain
+- Learning Orchestrator
+- Intensive Reading Engine
+- Extensive Reading Engine
+- Guided Practice Engine
+- Reconstruction Engine
+- Assessment Engine
+- Adaptive Remediation Engine
+- Transfer Assessment Engine
+- Retention and Review Scheduler
+
+### Intelligence Domain
+- Semantic Evaluation
+- Error Analysis
+- Mastery Estimation
+- Feedback Generation
+- Evidence Interpretation
+
+### Learner Domain
+- Learning Evidence
+- Learner Diagnostic Graph
+- Learner Progress
+- Learner Group State
+- Retention Schedule
+
+### Experience Domain
+- Reading Interface
+- Exercise Interface
+- Learning Group Interface
+- Learning Progress Interface
+- Review Interface
+
+This is a responsibility map, not an instruction to create empty folders for every item.
+
+Follow the actual repository structure. Introduce abstractions only when they solve real architectural or maintainability problems.
+
+Do not overengineer.
+
+---
+
+# 4. THE MOST IMPORTANT LEARNING DESIGN: GROUPED QUESTION EXPERIENCE
+
+This is a critical requirement.
+
+**Question types must NOT be randomly shuffled or indiscriminately mixed throughout the main learning experience.**
+
+The learner must encounter clearly organized question groups.
+
+The purpose is to create a predictable learning structure where the learner understands what skill they are currently developing and which skills are being revisited for long-term retention.
+
+## 4.1 Question organization hierarchy
+
+Use a conceptual hierarchy similar to:
+
+Stage → Chapter → Competency / Learning Objective → Question Group → Ordered Questions
+
+Each Question Group should have:
+
+- Unique group ID
+- Stage ID
+- Chapter ID
+- Related competency IDs
+- Question type
+- Explicit group sequence
+- Explicit question sequence
+- Learning objective
+- Description of the skill being developed
+- Pedagogical purpose
+- Relevant passage IDs
+- Exercise IDs or question IDs
+- Prerequisites, when applicable
+
+The actual implementation may adapt to existing data structures, but these responsibilities must remain identifiable.
+
+## 4.2 Stable ordering, not random shuffling
+
+Implement deterministic question ordering.
+
+Requirements:
+
+- Do not randomize the order of question groups.
+- Do not randomly mix different exercise types.
+- Do not shuffle questions inside a group.
+- Use explicit sequence metadata from curriculum or content definitions.
+- Preserve an authored pedagogical sequence.
+- Reloading the page must not unexpectedly change the order.
+- Progress must remain associated with the correct question and group IDs.
+- Group ordering must remain stable across sessions.
+
+Do not introduce randomization simply to make the application appear dynamic.
+
+A future integrated assessment may contain several competencies, but it must remain an explicitly named assessment experience. Its question types must still be visibly organized into labeled sections rather than secretly shuffled.
+
+## 4.3 User-facing question group design
+
+Each group should communicate:
+
+- What question type is being practiced?
+- What competency does it target?
+- Why is this group important?
+- Is it new learning, consolidation, or retention?
+- What progress has the learner made?
+
+For example, a chapter may present:
+
+**Group 1: Main Idea Identification**
+Questions focused on identifying central ideas and distinguishing them from supporting details.
+
+**Group 2: Supporting Evidence**
+Questions focused on recognizing evidence that supports a claim.
+
+**Group 3: Paragraph Relationships**
+Questions focused on understanding how information and ideas connect across paragraphs.
+
+The examples are illustrative. Use actual Stage I competencies and existing exercise types.
+
+Do not invent groups that do not align with the canonical curriculum.
+
+---
+
+# 5. THREE LEARNING STATES
+
+Build the learner experience around three clearly distinguishable learning states.
+
+These states must be visible to the learner.
+
+## A. FOCUS
+
+Purpose: Develop a competency that the learner has not yet sufficiently mastered.
+
+This is the learner's current learning priority.
+
+Possible activities:
+
+- Introducing a concept or reading strategy.
+- Guided explanation.
+- Annotated passage analysis.
+- Worked examples.
+- Focused question groups.
+- Immediate explanatory feedback.
+
+The learner should practice a clearly defined skill at a time.
+
+Do not immediately mix unrelated question types into the same practice block.
+
+The interface should communicate:
+
+- Current focus competency.
+- Why this competency matters.
+- What the learner should be able to do.
+- Which exercise group is currently active.
+- What evidence is needed to progress.
+
+## B. CONSOLIDATION
+
+Purpose: Strengthen a recently learned competency.
+
+The learner has encountered the competency but needs more reliable performance.
+
+Possible activities:
+
+- Additional exercises within the same question type.
+- New questions targeting the same competency.
+- More challenging variants.
+- Guided reasoning.
+- Reconstruction exercises.
+- Feedback addressing recurring mistakes.
+
+Consolidation should not simply repeat identical questions indefinitely.
+
+Where possible, use different validated questions or passages that assess the same competency.
+
+Keep the question groups clearly labeled and ordered.
+
+## C. LONG-TERM RETENTION
+
+Purpose: Strengthen previously acquired competencies so they remain accessible over time.
+
+This must be a distinct learning area, not a random collection of old questions.
+
+The system should track which competencies are due for review.
+
+Use spaced retrieval practice.
+
+A configurable initial scheduling policy may use intervals such as:
+
+- 1 day
+- 3 days
+- 7 days
+- 14 days
+- 30 days
+
+These are initial scheduling parameters, not immutable scientific constants.
+
+The scheduler should adapt intervals based on retrieval performance and evidence of independent understanding.
+
+If a learner struggles, shorten the next review interval.
+
+If a learner consistently retrieves knowledge successfully without assistance, gradually extend the interval.
+
+The interface must explicitly communicate:
+
+- Which competency needs review.
+- Why it is appearing again.
+- Its previous learning status.
+- When it was last practiced.
+- Its current retention status.
+- What the learner should recall or demonstrate.
+
+### Critical data distinction
+
+Do not store these three learner states as permanent properties of curriculum content.
+
+A Question Group Definition describes the educational content.
+
+A Learner Group State describes how a particular learner is progressing through that group.
+
+The same question group may be in FOCUS for one learner, CONSOLIDATION for another, and LONG-TERM RETENTION for another.
+
+Keep these models separate.
+
+---
+
+# 6. PEDAGOGICAL ENGINES
+
+Implement the learning mechanisms as reusable modules.
+
+They should have clear responsibilities and should not duplicate one another.
+
+## 6.1 Intensive Reading Engine
+
+Support deep analysis of academic texts.
+
+Relevant activities include:
+
+- Identifying main ideas.
+- Recognizing supporting details.
+- Analyzing paragraph structure.
+- Understanding complex sentences.
+- Interpreting vocabulary in context.
+- Recognizing cohesion and reference.
+- Identifying claims and supporting evidence.
+- Understanding argument structures.
+
+Use existing Stage I content wherever appropriate.
+
+The engine should support both guided analysis and independent practice.
+
+## 6.2 Extensive Reading Engine
+
+Provide longer academic reading experiences with fewer interruptions.
+
+Its purpose is to develop:
+
+- Reading fluency.
+- Reading stamina.
+- Vocabulary acquisition in context.
+- Global comprehension.
+- Ability to follow extended academic arguments.
+
+Do not turn every extensive reading session into a sequence of interruptions and multiple-choice questions.
+
+Allow the learner to read continuously.
+
+After reading, provide an appropriate comprehension check, reflection, or optional reconstruction activity.
+
+## 6.3 Guided Practice Engine
+
+Support structured practice with progressive difficulty and explanations.
+
+Exercises should be associated with specific competencies and learning objectives.
+
+The system should provide feedback that explains why an answer is correct or incorrect.
+
+Avoid generic feedback such as merely saying that an answer is wrong.
+
+## 6.4 Reconstruction Engine
+
+Treat reconstruction as a meaningful assessment of comprehension, not merely another question format.
+
+The engine should be able to assess a learner's ability to reconstruct:
+
+- Main argument.
+- Main idea.
+- Supporting claims.
+- Evidence relationships.
+- Paragraph functions.
+- Relationships between concepts.
+- Author conclusions.
+
+For example, a learner may correctly answer a multiple-choice question about a passage but fail to explain how the second paragraph supports the author's central argument.
+
+The system should distinguish these situations.
+
+Use structured rubrics and semantic evaluation grounded in the original passage.
+
+Do not expect exact wording from the learner when a semantically equivalent explanation is valid.
+
+## 6.5 Assessment Engine
+
+Support objective and subjective evaluation.
+
+Use deterministic grading wherever possible for objectively answerable questions.
+
+For open-ended responses, use structured evaluation criteria.
+
+The assessment system should distinguish:
+
+- Correctness.
+- Reasoning quality.
+- Evidence usage.
+- Completeness.
+- Independent performance.
+- Use of hints or assistance.
+
+Do not use one aggregate score as the only representation of competence.
+
+## 6.6 Adaptive Remediation Engine
+
+Identify possible root causes behind repeated errors.
+
+For example:
+
+A learner repeatedly fails inference questions.
+
+The system must not automatically conclude that the learner only needs more inference questions.
+
+Investigate whether the difficulty may originate from:
+
+- Vocabulary comprehension.
+- Sentence interpretation.
+- Cohesion and reference.
+- Recognizing paragraph relationships.
+- Distinguishing explicit and implicit information.
+
+Recommend targeted intervention based on available evidence.
+
+Remediation must respect competency dependencies in the Canonical Competency Graph.
+
+## 6.7 Transfer Assessment Engine
+
+Determine whether a learner can apply a competency to unfamiliar material.
+
+Use passages or questions that have not already been used in the same learning sequence whenever suitable validated content exists.
+
+Do not confuse memorizing a familiar answer with mastering a reading competency.
+
+---
+
+# 7. LEARNING ORCHESTRATOR
+
+Create or improve a Learning Orchestrator that coordinates the learning mechanisms.
+
+Its responsibilities include:
+
+1. Interpreting learner intent.
+2. Reading the learner's current competency state.
+3. Identifying relevant competencies.
+4. Selecting appropriate passages and question groups.
+5. Determining whether the learner needs Focus, Consolidation, or Retention.
+6. Selecting the pedagogical engine.
+7. Collecting learning evidence.
+8. Updating learner progress.
+9. Recommending the next appropriate learning activity.
+
+The orchestrator should not be an unrestricted LLM agent.
+
+Use a hybrid decision architecture:
+
+### Deterministic Policy Layer
+Responsible for:
+- Group ordering.
+- Prerequisite checking.
+- Activity eligibility.
+- Review scheduling.
+- Question selection constraints.
+- Progress state transitions.
+
+### Learner Model
+Responsible for:
+- Competency mastery estimation.
+- Learning history.
+- Recurring errors.
+- Retention status.
+- Confidence in learner state.
+
+### AI Intelligence Layer
+Responsible for:
+- Semantic interpretation.
+- Open-ended answer evaluation.
+- Error explanation.
+- Passage analysis.
+- Feedback generation.
+- Remediation recommendations.
+
+### Validation Layer
+Responsible for checking:
+- Whether recommendations align with the curriculum.
+- Whether referenced passages and questions actually exist.
+- Whether generated content meets quality requirements.
+- Whether AI-generated evaluations have sufficient evidence.
+
+AI should assist decision-making but must not silently alter the canonical curriculum.
+
+If AI-generated questions or learning materials are supported, they must pass the existing or improved content Quality Gate before being treated as validated learning assets.
+
+---
+
+# 8. COMPETENCY GRAPH GOVERNANCE
+
+Preserve the three-part competency governance model.
+
+### Canonical Competency Graph
+The authoritative definition of curriculum competencies and their relationships.
+
+It defines:
+- Competency identity.
+- Learning objectives.
+- Prerequisites.
+- Stage and chapter relationships.
+- Expected learning outcomes.
+
+Runtime AI operations must not directly rewrite this graph.
+
+### Learner Diagnostic Graph
+The learner-specific representation of:
+- Strengths.
+- Weaknesses.
+- Mastery estimates.
+- Recurring error patterns.
+- Competency relationships requiring further investigation.
+
+This graph evolves from learning evidence.
+
+### Graph Proposal Registry
+Stores AI-generated proposals for potential curriculum or competency graph improvements.
+
+Proposals must be validated before becoming part of the Canonical Competency Graph.
+
+Keep these responsibilities separate.
+
+---
+
+# 9. LEARNING EVIDENCE AND MASTERY ESTIMATION
+
+A learner's progress must be based on meaningful evidence.
+
+Do not calculate mastery solely by averaging quiz scores.
+
+Where appropriate, record:
+
+- Learner ID.
+- Activity ID.
+- Question Group ID.
+- Question ID.
+- Passage ID and content version.
+- Competency IDs.
+- Answer correctness.
+- Open-ended evaluation rubric.
+- Reasoning quality.
+- Evidence provided by the learner.
+- Hint usage.
+- Assistance usage.
+- Attempt number.
+- Activity difficulty.
+- Completion time as a secondary signal.
+- Attempt timestamp.
+
+Separate raw learning evidence from the learner's current estimated state.
+
+Mastery estimation should consider:
+
+1. Performance across multiple attempts.
+2. Independent performance without hints.
+3. Consistency across different questions.
+4. Evidence from different passages when available.
+5. Transfer performance.
+6. Recency of demonstrated competence.
+7. Confidence and uncertainty in the available evidence.
+
+Do not mark a competency mastered solely because the learner answered one easy question correctly.
+
+Where there is insufficient evidence, preserve an uncertain or developing state instead of making an overconfident diagnosis.
+
+The mastery rules should be configurable and transparent.
+
+---
+
+# 10. USER EXPERIENCE DESIGN
+
+Implement the Hybrid Learning experience using the existing design system.
+
+Avoid unnecessary visual redesigns.
+
+The user should be able to understand three distinct learning intentions.
+
+### Read & Explore
+For learners who want to engage with academic texts and develop broad comprehension.
+
+Emphasize:
+- Passage exploration.
+- Extensive reading.
+- Reading reflection.
+- Optional comprehension reconstruction.
+
+### Build a Skill
+For learners who want to develop a particular competency.
+
+Emphasize:
+- Explicit learning objectives.
+- Focused practice groups.
+- Guided feedback.
+- Consolidation.
+- Transfer.
+
+### IELTS Practice
+For learners who want to evaluate their abilities in IELTS Academic contexts.
+
+Emphasize:
+- Relevant IELTS-style question groups.
+- Assessment.
+- Performance diagnosis.
+- Optional targeted remediation.
+
+These are entry experiences into the same underlying learning architecture, not three completely separate curricula.
+
+Adapt the existing navigation rather than forcing a large redesign if the current interface already provides a suitable structure.
+
+### Learning overview
+
+The learner should be able to distinguish:
+
+**Current Focus**
+What competency should I work on now?
+
+**Consolidation**
+What skill have I recently learned but still need to strengthen?
+
+**Long-Term Retention**
+What previously learned competency should I revisit now?
+
+Present these states clearly.
+
+Do not hide retention activities inside a generic practice page.
+
+### Question group interface
+
+Each question group should have:
+
+- Clear title.
+- Exercise type.
+- Competency target.
+- Short explanation of the purpose.
+- Ordered progress indicator.
+- Completion status.
+- Relevant feedback.
+- A clear transition to the next group.
+
+The learner should never feel that unrelated questions are appearing randomly.
+
+Keep the experience focused and predictable.
+
+---
+
+# 11. FUTURE-STAGE COMPATIBILITY
+
+Stage I is the implementation target, but the architecture must support the established Reading roadmap.
+
+Future stages should be able to reuse:
+
+- Learning Orchestrator.
+- Pedagogical Engines.
+- Question Group System.
+- Passage Library.
+- Competency Graph.
+- Learner Evidence.
+- Mastery Estimation.
+- Retention Scheduler.
+- Adaptive Remediation.
+- Learning Experience Components.
+
+Use stage-agnostic interfaces and configuration-driven curriculum definitions where appropriate.
+
+Do not hardcode Stage I assumptions throughout shared engines.
+
+A future stage should primarily require:
+- New competency definitions.
+- New chapters and learning objectives.
+- New passages and questions.
+- Appropriate learning metadata.
+- Stage-specific difficulty and assessment configuration.
+
+The learning architecture should not need to be rebuilt for each stage.
+
+Do not generate or implement the future stages now.
+
+---
+
+# 12. ENGINEERING CONSTRAINTS
+
+Follow these constraints throughout implementation:
+
+1. Inspect the existing codebase before editing.
+2. Preserve the current technology stack unless a concrete technical issue justifies a change.
+3. Preserve current routing, authentication, provider integrations, and existing AI service abstractions.
+4. Avoid unnecessary new dependencies.
+5. Do not duplicate existing components or services.
+6. Do not create empty abstractions without actual usage.
+7. Separate curriculum data, learner state, and presentation logic.
+8. Use stable IDs and explicit sequence metadata.
+9. Ensure state persistence across reloads.
+10. Handle existing user data and migration compatibility.
+11. Do not silently delete or invalidate current progress.
+12. Provide graceful fallbacks when AI services fail.
+13. Validate all AI outputs against structured schemas and relevant source evidence.
+14. Maintain responsive and accessible interfaces.
+15. Preserve the existing Stage I content and its validated question bank.
+16. Ensure the application can still operate through deterministic learning flows even if an AI provider is temporarily unavailable.
+
+Do not implement mock functionality that looks complete but does not work.
+
+Do not claim that a feature is complete if it is only represented by a placeholder.
+
+---
+
+# 13. TESTING AND VALIDATION
+
+After implementation, verify the actual application.
+
+At minimum, test:
+
+### Question Organization
+- Question groups are displayed in the intended order.
+- Different question types are not randomly mixed.
+- Questions preserve their defined order.
+- Reloading does not change the question order.
+- Progress remains associated with the correct group and questions.
+
+### Learning States
+- Focus competencies are visible.
+- Consolidation activities are distinguishable from new learning.
+- Previously learned competencies can enter retention review.
+- A learner can have different states from another learner for the same question group.
+
+### Retention
+- Review eligibility is calculated from learner evidence.
+- Due reviews are displayed clearly.
+- Successful retrieval can extend review intervals.
+- Failed retrieval can shorten the next review interval.
+- Review scheduling survives application reloads.
+
+### Learning Engines
+- Intensive Reading works with actual Stage I content.
+- Extensive Reading does not force unnecessary interruptions.
+- Reconstruction evaluation is grounded in passage evidence.
+- Assessment feedback uses appropriate rubrics.
+- Remediation refers to valid competencies and activities.
+- Transfer assessment uses valid unfamiliar material when available.
+
+### Data Integrity
+- Existing passages and questions are preserved.
+- Existing progress is not lost.
+- Competency IDs remain consistent.
+- No duplicate or orphaned content records are introduced.
+
+### Regression
+- Existing routes still work.
+- Existing IELTS practice functionality remains available.
+- Existing AI provider integrations remain functional.
+- No significant UI or runtime regressions are introduced.
+
+Add or update automated tests where appropriate.
+
+Do not report a test as passing unless it was actually executed.
+
+---
+
+# 14. REQUIRED EXECUTION PROCESS
+
+Follow this implementation sequence.
+
+### Phase 1: Repository Audit
+
+Inspect:
+- Repository structure.
+- Existing Stage I curriculum.
+- Passage and question data.
+- Existing question ordering behavior.
+- Learning and assessment components.
+- AI services and evaluation logic.
+- Learner state and persistence.
+- Existing competency graph.
+- Current tests and documentation.
+
+Identify what already exists and what must change.
+
+Do not assume the architecture described in this prompt already exists in the codebase.
+
+### Phase 2: Architecture Mapping
+
+Create a concise internal implementation map identifying:
+- Components to preserve.
+- Components to refactor.
+- Missing responsibilities.
+- Data migrations required.
+- Reusable contracts needed for future stages.
+
+Avoid unnecessary architectural rewrites.
+
+### Phase 3: Implementation
+
+Implement the Stage I Hybrid Learning experience.
+
+Prioritize:
+1. Correct separation of curriculum and learner state.
+2. Stable question grouping and sequencing.
+3. Focus, Consolidation, and Long-Term Retention.
+4. Learning Evidence.
+5. Learning Orchestrator.
+6. Integration with existing pedagogical and AI services.
+7. User interface and feedback.
+
+### Phase 4: Validation
+
+Run available tests and build checks.
+
+Fix regressions introduced by your changes.
+
+Verify actual behavior in the application, not merely the existence of source files.
+
+### Phase 5: Documentation
+
+Update relevant project documentation to reflect:
+- The Hybrid Learning philosophy.
+- Module responsibilities.
+- Question grouping and ordering rules.
+- Learning state transitions.
+- Retention scheduling.
+- Learning evidence model.
+- Future-stage compatibility contract.
+
+Document important architectural decisions so later development agents do not accidentally reverse them.
+
+---
+
+# 15. FINAL DELIVERABLE
+
+Complete the actual repository update.
+
+When finished, report:
+
+1. Summary of the architecture changes.
+2. Stage I learning experience changes.
+3. How question grouping and ordering work.
+4. How Focus, Consolidation, and Long-Term Retention work.
+5. Which existing files and components were reused.
+6. Which components were added or refactored.
+7. Any data migrations performed.
+8. Tests actually executed and their results.
+9. Known limitations or incomplete functionality.
+10. How Stage II–IV can use the same architecture later.
+
+Do not claim future stages have been implemented.
+
+Do not claim that the application is fully functional without verifying it.
+
+---
+
+# FINAL DESIGN PRINCIPLE
+
+Rhetora should not merely help learners answer more questions.
+
+It should help them understand academic texts, develop specific competencies, recognize weaknesses, strengthen their understanding, and retain what they have learned over time.
+
+**The learner must always know what they are focusing on, why they are practicing it, and which previously acquired abilities they need to keep alive.**
+
+Build Stage I as the first complete expression of this philosophy.
+
+Build the architecture so that every future stage can inherit the same philosophy without inheriting unnecessary implementation complexity.

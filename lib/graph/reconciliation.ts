@@ -11,6 +11,8 @@ const SOURCE_WEIGHTS: Record<ValidationOrigin, number> = {
   decision_model: 0.72,
   generative_llm: 0.45,
   curriculum_canonical: 0.35,
+  user_submission: 0.5,
+  system_discovery: 0.4,
 };
 
 function clamp01(value: number): number {

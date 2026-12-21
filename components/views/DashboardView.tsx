@@ -2,7 +2,7 @@
 
 import React, { useMemo } from 'react';
 import Link from 'next/link';
-import { ArrowRight, BookOpen, Clock, Sparkles, Target } from 'lucide-react';
+import { ArrowRight, BookOpen, Clock, Compass, Layers, Repeat, Sparkles, Target } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useRhetora } from '@/components/AppContext';
 import { STAGE_1_CHAPTERS, LESSON_META } from '@/lib/rhetora/curriculum';
@@ -36,6 +36,8 @@ export function DashboardView() {
     skills,
     lessonProgress,
     summary,
+    hybridOverview,
+    reconstructions,
   } = useRhetora();
 
   const stats = useMemo(() => {
@@ -72,6 +74,10 @@ export function DashboardView() {
   const proficiency =
     stats.accuracy !== null ? estimateInternalProficiency(stats.accuracy) : null;
 
+  const focusTop = hybridOverview.focusGroups[0];
+  const consolidationTop = hybridOverview.consolidationGroups[0];
+  const dueRetentionTop = hybridOverview.retentionDueItems[0];
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 6 }}
@@ -84,14 +90,15 @@ export function DashboardView() {
         <div className="lg:col-span-8 bg-[var(--surface)] border border-[var(--border)] rounded-xl p-6 sm:p-8 flex flex-col justify-between gap-6">
           <div>
             <p className="text-xs font-medium text-[var(--accent)] mb-2">
-              Reading Path · Stage I · Precision & Comprehension
+              Hybrid Learning · Stage I · Precision & Comprehension
             </p>
             <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[var(--ink)] tracking-tight leading-tight text-balance">
               Read sharply. Write with purpose.
             </h1>
             <p className="mt-3 text-sm sm:text-base text-[var(--ink-secondary)] max-w-2xl leading-relaxed">
-              Latih pemahaman akademik berjenjang B2+ menuju C1 melalui 8 chapter Stage I,
-              8 tipe soal interaktif, umpan balik bukti paragraf, dan bank soal tervalidasi.
+              Gabungan ruang membaca akademik utuh dan pembelajaran adaptif berjenjang:
+              Question Group terurut tanpa acak, tiga fase belajar nyata, rekonstruksi makna,
+              dan pengulangan berjarak jangka panjang.
             </p>
           </div>
 
@@ -138,73 +145,189 @@ export function DashboardView() {
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-[var(--ink-secondary)]">Bank Soal Aktif</span>
+              <span className="text-[var(--ink-secondary)]">Rekonstruksi Tersimpan</span>
               <span className="font-mono-num font-semibold text-[var(--ink)]">
-                {stats.approvedPassages} teks · {stats.approvedQuestions} soal
+                {reconstructions.length} sesi
               </span>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Quick Workspace Actions */}
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-5">
-        <Link
-          href="/practice"
-          className="group bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--accent)] rounded-xl p-5 flex flex-col justify-between gap-4 transition-colors"
-        >
+      {/* Three Clear Entry Intentions */}
+      <section aria-label="Pilih mode belajar" className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        {hybridOverview.recommendedIntentActions.map((act) => {
+          const Icon =
+            act.intent === 'read_explore'
+              ? Compass
+              : act.intent === 'build_skill'
+                ? Layers
+                : Clock;
+          return (
+            <Link
+              key={act.intent}
+              href={act.href}
+              className="group bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--accent)] rounded-xl p-5 flex flex-col justify-between gap-4 transition-colors"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <Icon className="w-5 h-5 text-[var(--accent)]" aria-hidden="true" />
+                <span className="text-xs font-medium text-[var(--ink-muted)] group-hover:text-[var(--accent)] transition-colors">
+                  {act.intent === 'read_explore'
+                    ? 'Baca Ekstensif'
+                    : act.intent === 'build_skill'
+                      ? 'Question Group'
+                      : 'Latihan & Retensi'}
+                </span>
+              </div>
+              <div>
+                <h2 className="font-display text-lg font-semibold text-[var(--ink)] group-hover:text-[var(--accent)] transition-colors">
+                  {act.title}
+                </h2>
+                <p className="text-xs text-[var(--ink-secondary)] mt-1 leading-relaxed">
+                  {act.subtitle}
+                </p>
+              </div>
+              <p className="text-xs font-semibold text-[var(--accent)] inline-flex items-center gap-1">
+                <span>{act.targetLabel}</span>
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </p>
+            </Link>
+          );
+        })}
+      </section>
+
+      {/* Three Visible Learning States: Focus, Consolidation, Long-Term Retention */}
+      <section
+        aria-label="Ringkasan tiga fase belajar"
+        className="grid grid-cols-1 md:grid-cols-3 gap-5"
+      >
+        <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-5 flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between">
-            <Target className="w-5 h-5 text-[var(--accent)]" aria-hidden="true" />
+            <span className="text-xs font-semibold text-[var(--accent)]">01 · Current Focus</span>
             <span className="font-mono-num text-xs text-[var(--ink-muted)]">
-              {stats.strugglingCount > 0
-                ? `${stats.strugglingCount} perlu fokus`
-                : `${stats.masteredCount} dikuasai`}
+              {hybridOverview.focusGroups.length} grup
             </span>
           </div>
-          <div>
-            <h2 className="text-base font-semibold text-[var(--ink)] group-hover:text-[var(--accent)] transition-colors">
-              Practice Hub & Tinjauan
-            </h2>
-            <p className="text-xs text-[var(--ink-secondary)] mt-1 leading-relaxed">
-              Perbaiki kesalahan berulang dan jelajahi bank soal tervalidasi lintas 8 domain akademik.
-            </p>
-          </div>
-        </Link>
+          <p className="text-sm font-medium text-[var(--ink)]">
+            {focusTop ? focusTop.definition.title : 'Semua grup fokus telah berkembang'}
+          </p>
+          <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
+            {focusTop
+              ? focusTop.stateReason
+              : 'Lanjutkan penguatan lintas bacaan pada fase Consolidation atau Retention.'}
+          </p>
+          <Link
+            href={
+              focusTop
+                ? `/lesson/${focusTop.definition.chapterId}/guided_practice?groupId=${focusTop.definition.id}`
+                : '/path'
+            }
+            className="text-xs font-semibold text-[var(--accent)] hover:underline self-start"
+          >
+            Latih Focus sekarang →
+          </Link>
+        </div>
 
-        <Link
-          href="/test"
-          className="group bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--accent)] rounded-xl p-5 flex flex-col justify-between gap-4 transition-colors"
-        >
+        <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-5 flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between">
-            <Clock className="w-5 h-5 text-[var(--accent)]" aria-hidden="true" />
-            <span className="font-mono-num text-xs text-[var(--ink-muted)]">3 passage</span>
+            <span className="text-xs font-semibold text-[var(--ink)]">02 · Consolidation</span>
+            <span className="font-mono-num text-xs text-[var(--ink-muted)]">
+              {hybridOverview.consolidationGroups.length} grup
+            </span>
           </div>
-          <div>
-            <h2 className="text-base font-semibold text-[var(--ink)] group-hover:text-[var(--accent)] transition-colors">
-              Simulasi Tes Berwaktu
-            </h2>
-            <p className="text-xs text-[var(--ink-secondary)] mt-1 leading-relaxed">
-              Latihan bergaya IELTS Academic Reading dengan timer, navigator soal, dan evaluasi hasil.
-            </p>
+          <p className="text-sm font-medium text-[var(--ink)]">
+            {consolidationTop
+              ? consolidationTop.definition.title
+              : 'Belum ada grup di fase Consolidation'}
+          </p>
+          <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
+            {consolidationTop
+              ? consolidationTop.stateReason
+              : 'Selesaikan minimal 2 soal dengan akurasi cukup untuk menstabilkan kompetensi tanpa petunjuk.'}
+          </p>
+          <Link
+            href={
+              consolidationTop
+                ? `/lesson/${consolidationTop.definition.chapterId}/mixed_drills?groupId=${consolidationTop.definition.id}`
+                : '/practice?mode=extensive'
+            }
+            className="text-xs font-semibold text-[var(--accent)] hover:underline self-start"
+          >
+            {consolidationTop ? 'Perkuat Consolidation →' : 'Uji Rekonstruksi Teks →'}
+          </Link>
+        </div>
+
+        <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-5 flex flex-col justify-between gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-[var(--ink)] inline-flex items-center gap-1.5 whitespace-nowrap">
+              <Repeat className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" aria-hidden="true" />
+              03 · Long-Term Retention
+            </span>
+            <span className="font-mono-num text-xs text-[var(--ink-muted)] whitespace-nowrap shrink-0">
+              {hybridOverview.retentionDueItems.length} siap · {hybridOverview.retentionUpcomingItems.length} jadwal
+            </span>
           </div>
+          <p className="text-sm font-medium text-[var(--ink)]">
+            {dueRetentionTop
+              ? `Siap ditinjau: ${dueRetentionTop.skillLabel}`
+              : 'Jadwal ingatan jangka panjang terjaga'}
+          </p>
+          <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
+            {dueRetentionTop
+              ? dueRetentionTop.dueReason
+              : 'Interval pengulangan (1, 3, 7, 14, 30 hari) otomatis melacak kompetensi yang telah Anda latih.'}
+          </p>
+          <Link
+            href="/practice?mode=retention"
+            className="text-xs font-semibold text-[var(--accent)] hover:underline self-start"
+          >
+            Buka antrean Retensi →
+          </Link>
+        </div>
+      </section>
+
+      {/* Secondary Workspace Shortcuts */}
+      <section className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <Link
+          href="/practice"
+          className="group bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--accent)] rounded-xl p-5 flex items-center justify-between gap-4 transition-colors"
+        >
+          <div className="flex items-start gap-3.5 min-w-0">
+            <Target className="w-5 h-5 text-[var(--accent)] shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="min-w-0">
+              <h2 className="text-base font-semibold text-[var(--ink)] group-hover:text-[var(--accent)] transition-colors">
+                Practice Hub, Retensi & Rekonstruksi
+              </h2>
+              <p className="text-xs text-[var(--ink-secondary)] mt-1 leading-relaxed">
+                Antrean retensi berjarak, pembacaan utuh tanpa gangguan, evaluasi rekonstruksi, &amp; {stats.approvedQuestions} soal bank tervalidasi.
+              </p>
+            </div>
+          </div>
+          <span className="font-mono-num text-xs text-[var(--ink-muted)] shrink-0">
+            {stats.strugglingCount > 0
+              ? `${stats.strugglingCount} perlu fokus`
+              : `${stats.masteredCount} dikuasai`}
+          </span>
         </Link>
 
         <Link
           href="/generator"
-          className="group bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--accent)] rounded-xl p-5 flex flex-col justify-between gap-4 transition-colors"
+          className="group bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--accent)] rounded-xl p-5 flex items-center justify-between gap-4 transition-colors"
         >
-          <div className="flex items-center justify-between">
-            <Sparkles className="w-5 h-5 text-[var(--accent)]" aria-hidden="true" />
-            <span className="text-xs text-[var(--ink-muted)]">Quality Gate</span>
+          <div className="flex items-start gap-3.5 min-w-0">
+            <Sparkles className="w-5 h-5 text-[var(--accent)] shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="min-w-0">
+              <h2 className="text-base font-semibold text-[var(--ink)] group-hover:text-[var(--accent)] transition-colors">
+                Generator Soal AI &amp; Quality Gate
+              </h2>
+              <p className="text-xs text-[var(--ink-secondary)] mt-1 leading-relaxed">
+                Buat passage baru sesuai chapter &amp; domain untuk menguji transfer pemahaman di konteks teks yang belum pernah dilihat.
+              </p>
+            </div>
           </div>
-          <div>
-            <h2 className="text-base font-semibold text-[var(--ink)] group-hover:text-[var(--accent)] transition-colors">
-              Generator Soal AI
-            </h2>
-            <p className="text-xs text-[var(--ink-secondary)] mt-1 leading-relaxed">
-              Buat passage baru sesuai chapter, domain, CEFR, dan tipe soal dengan validasi otomatis.
-            </p>
-          </div>
+          <span className="font-mono-num text-xs text-[var(--ink-muted)] shrink-0">
+            {stats.approvedPassages} teks
+          </span>
         </Link>
       </section>
 
@@ -219,7 +342,7 @@ export function DashboardView() {
               href="/path"
               className="text-xs font-medium text-[var(--accent)] hover:underline whitespace-nowrap"
             >
-              Lihat jalur lengkap →
+              Lihat jalur &amp; Question Groups →
             </Link>
           </div>
 
@@ -264,7 +387,7 @@ export function DashboardView() {
                 <BookOpen className="w-5 h-5 text-[var(--ink-muted)]" aria-hidden="true" />
                 <p className="text-sm text-[var(--ink-secondary)] leading-relaxed">
                   Selesaikan beberapa latihan pertama agar Rhetora dapat memetakan keterampilan
-                  terkuat dan pola kesalahan yang perlu diperkuat.
+                  terkuat, jadwal retensi berjarak, dan pola kesalahan Anda.
                 </p>
                 <Link
                   href="/lesson/ch01/guided_practice"

@@ -118,7 +118,7 @@ export function AppShell({
 
             <div className="border-t border-[var(--border)] pt-5">
               <p className="px-3 mb-2 text-xs font-medium text-[var(--ink-muted)]">
-                Eksperimental · V1.2
+                Eksperimental · V1.3
               </p>
               <Link
                 href="/lab"
