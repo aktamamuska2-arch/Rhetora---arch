@@ -16,14 +16,36 @@ import type {
   UserPreferences,
   UserResponse,
 } from '@/lib/rhetora/types';
+import type { ExperimentRecord, IntelligenceConfig } from '@/lib/intelligence/types';
+import type {
+  EvidenceRecord,
+  GraphProposal,
+  LearnerDiagnosticGraph,
+  ProposalStatus,
+} from '@/lib/graph/types';
+import {
+  buildEvidenceFromAttempt,
+  createEmptyLearnerDiagnosticGraph,
+  createGraphProposal,
+  transitionProposalStatus,
+  updateLearnerDiagnosticGraph,
+  type CreateProposalInput,
+} from '@/lib/graph';
 import {
   DEFAULT_AI_SETTINGS,
+  DEFAULT_INTELLIGENCE_CONFIG,
   DEFAULT_PREFERENCES,
   DEFAULT_SUMMARY,
+  deleteExperimentRecord,
+  deleteGraphProposal,
   loadInitialSnapshot,
   persistAISettings,
   persistAttemptAndSkill,
+  persistEvidenceAndDiagnostic,
+  persistExperimentRecord,
   persistGeneratedContent,
+  persistGraphProposal,
+  persistIntelligenceConfig,
   persistLessonProgress,
   persistPreferences,
   persistTestSession,
@@ -67,6 +89,21 @@ interface AppContextValue {
   saveGeneratedBatch: (passage: Passage, approvedQuestions: Question[]) => Promise<void>;
   updatePreferences: (patch: Partial<UserPreferences>) => Promise<void>;
   updateAISettings: (next: AISettingsPersisted) => Promise<void>;
+  intelligenceConfig: IntelligenceConfig;
+  updateIntelligenceConfig: (patch: Partial<IntelligenceConfig>) => Promise<void>;
+  experiments: ExperimentRecord[];
+  saveExperiment: (record: ExperimentRecord) => Promise<void>;
+  removeExperiment: (id: string) => Promise<void>;
+  evidenceRecords: EvidenceRecord[];
+  diagnosticGraph: LearnerDiagnosticGraph;
+  graphProposals: GraphProposal[];
+  submitGraphProposal: (input: CreateProposalInput) => Promise<GraphProposal>;
+  reviewGraphProposal: (
+    id: string,
+    targetStatus: ProposalStatus,
+    reason: string
+  ) => Promise<{ ok: boolean; error?: string }>;
+  removeGraphProposal: (id: string) => Promise<void>;
   resetProgress: () => Promise<void>;
 }
 
@@ -100,6 +137,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [summary, setSummary] = useState<SessionSummary>(DEFAULT_SUMMARY);
   const [preferences, setPreferences] = useState<UserPreferences>(DEFAULT_PREFERENCES);
   const [aiSettings, setAISettings] = useState<AISettingsPersisted>(DEFAULT_AI_SETTINGS);
+  const [intelligenceConfig, setIntelligenceConfig] = useState<IntelligenceConfig>(
+    DEFAULT_INTELLIGENCE_CONFIG
+  );
+  const [experiments, setExperiments] = useState<ExperimentRecord[]>([]);
+  const [evidenceRecords, setEvidenceRecords] = useState<EvidenceRecord[]>([]);
+  const [diagnosticGraph, setDiagnosticGraph] = useState<LearnerDiagnosticGraph>(
+    () => createEmptyLearnerDiagnosticGraph()
+  );
+  const [graphProposals, setGraphProposals] = useState<GraphProposal[]>([]);
   // Session-only in React memory — NEVER written to localStorage or IndexedDB.
   const [sessionCredentials, setSessionCredentials] = useState<SessionProviderCredentials>({});
 
@@ -116,6 +162,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setSummary(snap.summary);
       setPreferences(snap.preferences);
       setAISettings(snap.aiSettings);
+      setIntelligenceConfig(snap.intelligenceConfig);
+      setExperiments(snap.experiments);
+      setGraphProposals(snap.graphProposals);
+
+      // Reconstruct or backfill isolated Learner Diagnostic Graph deterministically
+      // from stored evidence (or legacy V1.0/V1.1 attempts on first v3 upgrade).
+      let resolvedEvidence = snap.evidenceRecords;
+      if (resolvedEvidence.length === 0 && snap.attempts.length > 0) {
+        const passageDomainMap = new Map(snap.passages.map((p) => [p.id, p.domainId]));
+        resolvedEvidence = snap.attempts
+          .map((att) =>
+            buildEvidenceFromAttempt(att, passageDomainMap.get(att.passageId) ?? att.chapterId)
+          )
+          .filter((e): e is EvidenceRecord => Boolean(e));
+      }
+      setEvidenceRecords(resolvedEvidence);
+      setDiagnosticGraph(
+        updateLearnerDiagnosticGraph(
+          createEmptyLearnerDiagnosticGraph(),
+          resolvedEvidence,
+          snap.interventionHistory
+        )
+      );
+
       setHydrated(true);
     });
     return () => {
@@ -188,15 +258,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       });
       setSummary(nextSummary);
 
+      // Update isolated V1.2 Learner Diagnostic Graph safely (never mutates canonical ontology).
+      const passageDomain =
+        passages.find((p) => p.id === attempt.passageId)?.domainId ?? attempt.chapterId;
+      const newEvidence = buildEvidenceFromAttempt(attempt, passageDomain);
+      let nextGraph: LearnerDiagnosticGraph | null = null;
+      if (newEvidence) {
+        const nextEvidenceList = [...evidenceRecords, newEvidence];
+        nextGraph = updateLearnerDiagnosticGraph(diagnosticGraph, nextEvidenceList);
+        setEvidenceRecords(nextEvidenceList);
+        setDiagnosticGraph(nextGraph);
+      }
+
       try {
         await persistAttemptAndSkill(attempt, updatedSkill, nextSummary);
+        if (nextGraph) {
+          await persistEvidenceAndDiagnostic(newEvidence, nextGraph);
+        }
       } catch {
         // Keep in-memory state intact if storage quota/private mode prevents persistence.
       }
 
       return xp;
     },
-    [skills, summary]
+    [diagnosticGraph, evidenceRecords, passages, skills, summary]
   );
 
   const completeLesson = useCallback(
@@ -306,11 +391,85 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const updateIntelligenceConfig = useCallback(
+    async (patch: Partial<IntelligenceConfig>) => {
+      const next = { ...intelligenceConfig, ...patch };
+      setIntelligenceConfig(next);
+      try {
+        await persistIntelligenceConfig(next);
+      } catch {
+        // Ignore storage error gracefully.
+      }
+    },
+    [intelligenceConfig]
+  );
+
+  const saveExperiment = useCallback(async (record: ExperimentRecord) => {
+    setExperiments((prev) => [record, ...prev.filter((e) => e.id !== record.id)]);
+    try {
+      await persistExperimentRecord(record);
+    } catch {
+      // Ignore storage error gracefully.
+    }
+  }, []);
+
+  const removeExperiment = useCallback(async (id: string) => {
+    setExperiments((prev) => prev.filter((e) => e.id !== id));
+    try {
+      await deleteExperimentRecord(id);
+    } catch {
+      // Ignore storage error gracefully.
+    }
+  }, []);
+
+  const submitGraphProposal = useCallback(async (input: CreateProposalInput) => {
+    const proposal = createGraphProposal(input);
+    setGraphProposals((prev) => [proposal, ...prev]);
+    try {
+      await persistGraphProposal(proposal);
+    } catch {
+      // Keep in-memory proposal state if storage unavailable.
+    }
+    return proposal;
+  }, []);
+
+  const reviewGraphProposal = useCallback(
+    async (id: string, targetStatus: ProposalStatus, reason: string) => {
+      const target = graphProposals.find((p) => p.id === id);
+      if (!target) {
+        return { ok: false, error: 'Proposal tidak ditemukan.' };
+      }
+      const res = transitionProposalStatus(target, targetStatus, reason);
+      if (!res.ok) {
+        return { ok: false, error: res.error };
+      }
+      setGraphProposals((prev) => prev.map((p) => (p.id === id ? res.proposal : p)));
+      try {
+        await persistGraphProposal(res.proposal);
+      } catch {
+        // Ignore storage error gracefully.
+      }
+      return { ok: true };
+    },
+    [graphProposals]
+  );
+
+  const removeGraphProposal = useCallback(async (id: string) => {
+    setGraphProposals((prev) => prev.filter((p) => p.id !== id));
+    try {
+      await deleteGraphProposal(id);
+    } catch {
+      // Ignore storage error gracefully.
+    }
+  }, []);
+
   const resetProgress = useCallback(async () => {
     setAttempts([]);
     setSkills([]);
     setLessonProgress([]);
     setTestSessions([]);
+    setEvidenceRecords([]);
+    setDiagnosticGraph(createEmptyLearnerDiagnosticGraph());
     setSummary(DEFAULT_SUMMARY);
     try {
       await resetUserProgress();
@@ -340,6 +499,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         saveGeneratedBatch,
         updatePreferences,
         updateAISettings,
+        intelligenceConfig,
+        updateIntelligenceConfig,
+        experiments,
+        saveExperiment,
+        removeExperiment,
+        evidenceRecords,
+        diagnosticGraph,
+        graphProposals,
+        submitGraphProposal,
+        reviewGraphProposal,
+        removeGraphProposal,
         resetProgress,
       }}
     >

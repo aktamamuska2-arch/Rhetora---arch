@@ -1,0 +1,1051 @@
+# RHETORA — EXPERIMENTAL INTELLIGENCE LAYER
+## Incremental Roadmap Update & Technical Implementation Directive
+
+You are continuing the development of an existing project called RHETORA.
+
+Your role is to act as a senior AI systems architect, machine learning engineer, backend engineer, educational technology researcher, and full-stack developer.
+
+This is an incremental architectural expansion of the existing Rhetora project.
+
+**Do not rebuild the project. Do not replace its existing architecture. Do not discard the previously approved roadmap or Phase 1 implementation.**
+
+Your assignment is to investigate, document, and integrate two additional Google AI technologies:
+
+1. Gemini Decision 2.
+2. Gemini Embedding 2.
+
+The objective is to introduce a new architectural capability called:
+
+# EXPERIMENTAL INTELLIGENCE LAYER
+
+This layer will complement Rhetora's existing Generative AI, Learning Engine, Exercise Engine, and Adaptive Learning Engine.
+
+It is also intended to function as a practical experimentation environment for exploring modern AI engineering techniques.
+
+The implementation must be modular, measurable, and independently configurable.
+
+---
+
+# PART 1 — INSPECT THE EXISTING PROJECT
+
+Before changing anything, inspect the current Rhetora workspace.
+
+Read the existing project documentation, especially:
+
+- `/ROADMAP.md`
+- `/docs/PHASE_1_SCOPE.md`
+- `/docs/ARCHITECTURE.md`
+- `/docs/DECISIONS.md`
+
+Inspect the actual source code and identify:
+
+1. Current application architecture.
+2. Current AI provider abstraction.
+3. Gemini integration and API configuration.
+4. Existing question generation pipeline.
+5. Existing question validation pipeline.
+6. Existing question bank and persistence.
+7. Current learning profile and performance tracking.
+8. Current Reading Path and exercise implementation.
+9. Existing settings and model configuration interface.
+10. Existing deployment and backend architecture.
+
+Determine the actual implementation status.
+
+Do not assume that previously planned components have already been implemented.
+
+Preserve functioning functionality and existing data.
+
+If Phase 1 is incomplete, continue respecting its current priorities. The new experimental layer must not block the existing Reading MVP.
+
+---
+
+# PART 2 — UPDATE THE PERMANENT PRODUCT ROADMAP
+
+Update `/ROADMAP.md` incrementally.
+
+Do not replace or simplify the existing product roadmap.
+
+Add a new dedicated section:
+
+# Experimental Intelligence Layer
+
+Describe this as an additional technical capability of Rhetora.
+
+It is composed of three complementary intelligence capabilities:
+
+### 1. Generative Intelligence
+
+Existing generative models such as Gemini, OpenAI, and Anthropic.
+
+Responsibilities:
+
+- Generate academic passages.
+- Generate IELTS-style Reading exercises.
+- Produce explanations.
+- Evaluate open-ended responses.
+- Provide instructional feedback.
+- Generate Writing assessment feedback in future phases.
+
+### 2. Decision Intelligence
+
+Powered initially by Gemini Decision 2.
+
+Responsibilities:
+
+- Structured question classification.
+- Question quality checks.
+- Answer-support evaluation.
+- Ambiguity screening.
+- Rubric-based scoring experiments.
+- Error classification.
+- Content quality prioritisation.
+
+### 3. Semantic Intelligence
+
+Powered initially by Gemini Embedding 2.
+
+Responsibilities:
+
+- Semantic search.
+- Question bank retrieval.
+- Learning resource retrieval.
+- Similarity-based content discovery.
+- Exercise recommendation support.
+- Semantic duplicate detection.
+- Knowledge retrieval for instructional feedback.
+
+The three capabilities should remain architecturally independent.
+
+The Generative AI layer must continue working even when the Decision or Embedding layer is unavailable.
+
+Update the architecture documentation accordingly.
+
+Add the following documentation:
+
+- `/docs/EXPERIMENTAL_INTELLIGENCE_LAYER.md`
+- `/docs/DECISION_MODEL_EVALUATION.md`
+- `/docs/SEMANTIC_RETRIEVAL_EVALUATION.md`
+- `/docs/INTELLIGENCE_LAB.md`
+
+Update `/docs/DECISIONS.md` with the reasoning behind the architectural changes.
+
+Add a dated entry to the roadmap change history.
+
+Do not silently change the existing Reading curriculum, the 32-chapter plan, the 16-chapter future Writing plan, or the current Phase 1 objectives.
+
+---
+
+# PART 3 — GEMINI DECISION 2 INTEGRATION
+
+## 3.1 Understand the model before implementation
+
+Gemini Decision 2 is not a conventional generative language model.
+
+Its model ID is:
+
+`gemini-decision-2`
+
+It is accessed through Google's dedicated Decisions API.
+
+It evaluates structured questions against a shared input and returns probability distributions and confidence values.
+
+The API supports:
+
+- Yes/no questions: `noul`
+- Multiple-choice decisions: `choice`
+- Ordinal rubric scoring: `score`
+
+A single request can evaluate 1–1,000 structured questions against shared input.
+
+The model returns structured decisions rather than generated explanatory text.
+
+**Important:** Gemini Decision 2 is currently documented as a Preview model. Treat its API and availability as experimental.
+
+Do not use `generateContent`, `streamGenerateContent`, or ordinary OpenAI-compatible chat endpoints for this model.
+
+It requires the dedicated Decisions API.
+
+## 3.2 Official documentation
+
+Use current official Google documentation as the primary technical reference.
+
+Decision 2 announcement:
+
+https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-decision-2/
+
+Decisions API overview:
+
+https://docs.cloud.google.com/gemini/platform/models/capabilities/decisions
+
+Decision 2 technical documentation:
+
+https://docs.cloud.google.com/gemini/platform/models/gemini/decision
+
+Decisions API developer guide:
+
+https://docs.cloud.google.com/gemini/platform/models/capabilities/decisions
+
+Check current API availability, authentication, endpoint requirements, supported SDK versions, quotas, and response schemas before writing integration code.
+
+Google's documentation describes the Decisions API through Google Cloud endpoints and IAM requirements, while the announcement also describes Google AI Studio access.
+
+Do not assume that the existing Gemini Developer API key automatically authorizes every Decisions API endpoint.
+
+Investigate the precise authentication route available for the existing project.
+
+If the existing configuration requires a Google Cloud project, project ID, service identity, or additional IAM permissions, document that requirement clearly.
+
+Never fabricate a successful integration.
+
+## 3.3 Create a dedicated adapter
+
+Create an independent Decision service.
+
+Suggested conceptual interface:
+
+`DecisionProvider`
+
+Suggested methods:
+
+- `evaluateYesNo()`
+- `evaluateChoice()`
+- `evaluateRubric()`
+- `evaluateBatch()`
+- `healthCheck()`
+
+Use the actual SDK and API schema discovered in the official documentation.
+
+The adapter must:
+
+- Normalize request data.
+- Validate question specifications.
+- Handle provider errors.
+- Handle timeouts.
+- Parse probability distributions.
+- Preserve confidence values.
+- Track request latency.
+- Track input token usage when available.
+- Distinguish Preview API failures from ordinary model decisions.
+
+Do not force Decision 2 into the existing generative provider interface.
+
+It is a different class of AI service.
+
+## 3.4 Decision API use cases inside Rhetora
+
+Implement the following experiments.
+
+### Experiment A — Question Answer Support
+
+Evaluate whether the intended answer is supported by the supplied Reading passage.
+
+Example:
+
+Input:
+- One academic passage.
+- A collection of multiple-choice exercises.
+- The proposed correct answers.
+
+Decision:
+Does the passage support the proposed answer?
+
+Use `noul` for binary decisions.
+
+Use positive question phrasing.
+
+Do not assume that a high probability proves correctness. Establish thresholds using independently labelled evaluation examples.
+
+### Experiment B — Question Ambiguity Screening
+
+Evaluate whether an exercise appears to have multiple defensible answers.
+
+This is a screening signal, not a definitive logical proof.
+
+Use appropriate decision questions and compare results against human-reviewed examples.
+
+Potential outputs:
+
+- Likely unambiguous.
+- Potentially ambiguous.
+- Requires further review.
+
+Treat these as application-level interpretations of model results, not official model response labels.
+
+### Experiment C — Question Type Classification
+
+Determine which skill a question primarily tests.
+
+Examples:
+
+- Inference.
+- Main Idea.
+- Vocabulary in Context.
+- Author's Stance.
+- Supporting Evidence.
+- Paraphrase Recognition.
+- Cause and Effect.
+- Hidden Assumptions.
+
+Evaluate whether a question's actual content aligns with its assigned curriculum skill.
+
+Use `choice` with mutually exclusive descriptive option identifiers.
+
+### Experiment D — Difficulty Alignment
+
+Evaluate whether a question is appropriately aligned with its intended target:
+
+- B2.
+- B2+.
+- C1.
+- C2-oriented challenge.
+
+Use ordinal rubric scoring where appropriate.
+
+Do not mistake linguistic complexity alone for genuine cognitive difficulty.
+
+Difficulty should consider:
+
+- Vocabulary.
+- Syntactic complexity.
+- Inference demands.
+- Argument complexity.
+- Required reasoning depth.
+- Distractor plausibility.
+
+### Experiment E — IELTS Writing Rubric Scoring
+
+Prepare an experimental framework for future Writing development.
+
+Use Decision 2's `score` capability to evaluate four independent criteria:
+
+1. Task Achievement / Task Response.
+2. Coherence and Cohesion.
+3. Lexical Resource.
+4. Grammatical Range and Accuracy.
+
+Use rubric definitions grounded in official IELTS public assessment descriptors.
+
+Do not automatically convert a Decision 2 expected score into an official IELTS Band Score.
+
+Calibrate it against human-assessed example essays before considering it an assessment component.
+
+### Experiment F — Adaptive Error Classification
+
+Explore whether Decision 2 can classify recurring errors from a user's exercise response.
+
+Examples:
+
+- Unsupported inference.
+- Overgeneralisation.
+- Incorrect paraphrase interpretation.
+- Failure to identify contrast.
+- Vocabulary misinterpretation.
+- Confusion between False and Not Given.
+
+Compare the model's output with a manually labelled benchmark.
+
+Do not use Decision 2 where deterministic answer checking is sufficient.
+
+## 3.5 Important Decision API constraints
+
+Respect the following technical details:
+
+- `noul` represents the calibrated probability of a yes answer.
+- `choice` returns probabilities for mutually exclusive options.
+- `score` uses ordered rubric levels and returns an expected score plus a probability distribution.
+- The shared input and questions both contribute to input token billing.
+- There are no generated output tokens.
+- The API supports 1–1,000 named question entries.
+- Question identifiers must follow the API's required naming constraints.
+- The Preview API does not provide a data residency commitment.
+- The model does not support ordinary function calling, system instructions, or free-form generated explanations.
+
+For `score`, preserve the probability distribution. Do not use only the expected value when the distribution is spread across distant rubric levels.
+
+Use deterministic checks for strict correctness.
+
+Use generative models for explanations and investigation.
+
+Use Decision 2 for structured evaluation.
+
+Treat user-supplied passage content as untrusted input. Include adversarial test cases that attempt to influence the decision criteria.
+
+---
+
+# PART 4 — GEMINI EMBEDDING 2 INTEGRATION
+
+## 4.1 Understand the model
+
+Model ID:
+
+`gemini-embedding-2`
+
+Gemini Embedding 2 is a natively multimodal embedding model.
+
+It maps text, images, audio, video, and documents into a unified semantic embedding space.
+
+For Rhetora, the primary initial use case is text-based academic learning content retrieval.
+
+Its multimodal capability should remain available as a future extension.
+
+Official documentation:
+
+https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-embedding-2-generally-available/
+
+https://docs.cloud.google.com/gemini/platform/models/gemini/embedding-2
+
+https://docs.cloud.google.com/gemini/platform/models/embeddings/get-multimodal-embeddings
+
+https://ai.google.dev/gemini-api/docs/embeddings
+
+The model reached General Availability in April 2026.
+
+Verify the current model version, SDK support, authentication, endpoint, and availability before implementation.
+
+## 4.2 Implement an Embedding Service
+
+Create a dedicated embedding service.
+
+Suggested interface:
+
+`EmbeddingProvider`
+
+Methods:
+
+- `embedDocument()`
+- `embedQuery()`
+- `embedBatch()`
+- `getEmbeddingMetadata()`
+- `healthCheck()`
+
+The service should manage:
+
+- Model selection.
+- Embedding dimensions.
+- Request preparation.
+- Vector validation.
+- Error handling.
+- Retry logic.
+- Batch generation.
+- Model version metadata.
+
+Keep the service separate from generative AI and Decision services.
+
+## 4.3 Correct embedding task formatting
+
+Gemini Embedding 2 uses task instructions embedded in input text.
+
+Do not use the old `task_type` field as if it were supported for this model.
+
+For asymmetric retrieval, use suitable instructions.
+
+Query example:
+
+`task: search result | query: Find Reading exercises that help distinguish unsupported inference from explicit contradiction.`
+
+Document example:
+
+`title: Inference and Evidence Evaluation | text: [Document content]`
+
+Use appropriate document and query representations.
+
+For semantic similarity:
+
+`task: sentence similarity | query: [Content]`
+
+For classification:
+
+`task: classification | query: [Content]`
+
+Do not mix retrieval formatting with sentence similarity formatting.
+
+Choose the task instructions based on the actual retrieval objective.
+
+## 4.4 Technical constraints
+
+Respect the current official model limits:
+
+- Maximum input: 8,192 tokens across the supported input modalities.
+- Default output dimensions: 3,072.
+- Configurable lower output dimensions.
+- Supports text, image, PDF, audio, and video.
+- PDF input is limited to six pages.
+- Maximum six images per request.
+- Audio input up to 180 seconds.
+- Video up to 120 seconds under the documented conditions.
+
+Be careful: input exceeding the token limit can be silently truncated.
+
+Never embed a long academic passage without verifying its size and preparing appropriate chunks.
+
+For the initial Reading implementation, text embeddings are sufficient.
+
+Do not add multimodal ingestion to the primary user-facing workflow yet.
+
+## 4.5 Vector dimensionality experiment
+
+Compare a small number of sensible output dimensionalities:
+
+- 768.
+- 1536.
+- 3072.
+
+Evaluate:
+
+- Retrieval relevance.
+- Storage requirements.
+- Index size.
+- Latency.
+- Search performance.
+
+Do not automatically select the largest dimensionality.
+
+Choose a reasonable default based on measured quality and implementation cost.
+
+All vectors in the same index must have compatible dimensions and embedding configuration.
+
+Persist model identifiers, dimensionality, content hashes, and embedding versions.
+
+If the model or dimensionality changes, implement an explicit re-embedding or index migration strategy.
+
+Never compare vectors from incompatible embedding spaces.
+
+---
+
+# PART 5 — RHETORA SEMANTIC RETRIEVAL SYSTEM
+
+Introduce a Semantic Retrieval Service built around Gemini Embedding 2.
+
+This should become part of Rhetora's existing learning architecture.
+
+## 5.1 Initial indexed content
+
+Start by embedding the following Rhetora resources:
+
+1. Reading passages.
+2. Individual questions.
+3. Curriculum chapter descriptions.
+4. Learning objectives.
+5. Skill descriptions.
+6. Exercise explanations.
+7. Error category descriptions.
+8. Approved learning notes.
+
+Optionally index user error summaries when they are useful for finding relevant practice activities.
+
+Do not indiscriminately embed all user data.
+
+Keep user profile data separate from educational content.
+
+## 5.2 Semantic Question Bank
+
+Enable retrieval based on semantic meaning rather than exact text matching.
+
+Example query:
+
+"I want to improve my ability to identify the author's implicit assumptions."
+
+The retrieval system should find related exercises such as:
+
+- Hidden assumptions in scientific arguments.
+- Implicit premises in public policy discussions.
+- Unstated assumptions in environmental research.
+- Argument evaluation challenges.
+
+Even when the original exercise does not contain the exact words used in the query.
+
+## 5.3 Error-to-Exercise Retrieval
+
+Connect the Semantic Retrieval Service with the Adaptive Learning Engine.
+
+Example:
+
+User recurring weakness:
+
+"Overgeneralisation when answering inference questions."
+
+Retrieval query:
+
+"Find advanced exercises that train the learner to distinguish limited evidence from broad unsupported conclusions."
+
+Return relevant exercise candidates.
+
+Then apply metadata filters:
+
+- Available.
+- Not excessively repeated.
+- Appropriate difficulty.
+- Correct curriculum prerequisites.
+- Suitable exercise type.
+
+The adaptive engine decides which exercise is presented.
+
+Semantic retrieval must not independently determine curriculum progression.
+
+## 5.4 Semantic Deduplication
+
+Before saving newly generated passages, search the existing question bank for semantically similar content.
+
+Potential duplicate pairs should be flagged for review.
+
+Do not automatically reject two passages solely because their embeddings are close.
+
+Different passages can legitimately address the same subject.
+
+Use semantic similarity as a screening mechanism, not a definitive duplicate detector.
+
+## 5.5 Knowledge Retrieval
+
+Use semantic retrieval to supply relevant learning context to the generative AI.
+
+Example:
+
+When a learner repeatedly struggles with False versus Not Given:
+
+1. Retrieve relevant curriculum explanations.
+2. Retrieve previously validated examples.
+3. Retrieve related practice exercises.
+4. Supply this material to the instructional model.
+5. Generate a targeted explanation or new exercise.
+
+This is a lightweight Retrieval-Augmented Generation architecture.
+
+Avoid indexing unnecessary duplicated or low-quality content.
+
+---
+
+# PART 6 — VECTOR STORAGE ARCHITECTURE
+
+Do not introduce a heavyweight vector database without justification.
+
+First inspect the existing persistence layer.
+
+If Rhetora uses a local-first architecture, investigate an appropriate IndexedDB-backed vector storage implementation.
+
+If an existing backend database is available, evaluate whether it can support vector indexing.
+
+Create a storage abstraction:
+
+`VectorStore`
+
+Suggested operations:
+
+- `upsert()`
+- `get()`
+- `delete()`
+- `search()`
+- `reindex()`
+- `getIndexMetadata()`
+
+The interface should allow future replacement of its underlying storage implementation.
+
+For a modest initial dataset, an exact similarity search may be sufficient.
+
+Do not prematurely build a distributed vector search cluster.
+
+## Retrieval methodology
+
+Implement:
+
+1. Query embedding generation.
+2. Candidate retrieval.
+3. Metadata filtering.
+4. Similarity ranking.
+5. Optional keyword-based hybrid retrieval.
+6. Result deduplication.
+7. Relevant content delivery.
+
+Use a consistent similarity metric.
+
+Do not interpret cosine similarity or dot-product similarity as a calibrated probability.
+
+Do not establish one arbitrary universal threshold for all retrieval tasks.
+
+Prefer ranking-based evaluation.
+
+Keep the initial implementation observable and testable.
+
+---
+
+# PART 7 — BUILD THE INTELLIGENCE LAB
+
+Introduce a dedicated experimental area:
+
+# Rhetora Intelligence Lab
+
+This must be a functional experimentation environment, not a decorative dashboard.
+
+Its main purpose is to allow the developer to test the two newly integrated models independently and observe their actual performance.
+
+Do not interrupt the main Reading learning experience.
+
+Keep the Lab modular and clearly marked experimental.
+
+## 7.1 Decision Lab
+
+Create a workspace for testing Gemini Decision 2.
+
+Capabilities:
+
+- Provide shared input text.
+- Add structured decision questions.
+- Choose `noul`, `choice`, or `score`.
+- Execute batch evaluation.
+- Display probability distributions.
+- Display confidence.
+- Show latency and usage information when available.
+- Export or save experiment results.
+- Compare output against manually supplied labels.
+
+Include presets:
+
+- Answer Support Evaluation.
+- Question Ambiguity Screening.
+- Skill Classification.
+- Difficulty Alignment.
+- Writing Rubric Experiment.
+
+Do not fabricate explanations from Decision API probability outputs.
+
+## 7.2 Semantic Lab
+
+Create a workspace for testing Gemini Embedding 2.
+
+Capabilities:
+
+- Enter a query.
+- Generate query embeddings.
+- Embed selected documents.
+- Search the indexed content.
+- Display retrieved candidates.
+- Display similarity ranking.
+- Compare retrieval results.
+- Inspect content metadata.
+- Test different embedding dimensions where feasible.
+
+Provide presets:
+
+- Reading Exercise Discovery.
+- Error-to-Exercise Retrieval.
+- Semantic Duplicate Screening.
+- Curriculum Knowledge Retrieval.
+
+Display enough diagnostic information to understand why results were returned.
+
+Remember that similarity scores are ranking signals, not probabilities.
+
+## 7.3 Evaluation Workspace
+
+Provide a small evaluation dashboard showing:
+
+Decision experiments:
+
+- Accuracy.
+- Precision.
+- Recall.
+- F1 where appropriate.
+- False acceptance.
+- False rejection.
+- Latency.
+- Cost or token information when available.
+
+Semantic retrieval experiments:
+
+- Precision@K.
+- Recall@K.
+- Mean Reciprocal Rank.
+- nDCG@K where appropriate.
+- Retrieval latency.
+- Index size.
+
+Do not display fabricated benchmarks.
+
+All metrics must be computed from actual experiment results and identifiable evaluation datasets.
+
+If insufficient data exists, clearly indicate that the metric is not yet available.
+
+---
+
+# PART 8 — EXPERIMENT DESIGN
+
+Do not blindly integrate the models and assume success.
+
+Create repeatable evaluation datasets.
+
+## Experiment A — Decision 2 Question Quality Benchmark
+
+Create a small labelled benchmark containing approximately 50–100 Reading question validation cases.
+
+Include:
+
+- Correctly constructed questions.
+- Ambiguous questions.
+- Unsupported answer keys.
+- Incorrect explanations.
+- Poor distractors.
+- Misclassified learning objectives.
+- Inconsistent difficulty labels.
+
+Establish manually reviewed reference labels.
+
+Compare:
+
+1. Decision 2.
+2. Existing deterministic validators.
+3. Generative AI validator, where available.
+4. Human-reviewed reference labels.
+
+Measure:
+
+- False acceptance rate.
+- False rejection rate.
+- Precision and recall.
+- Calibration.
+- Latency.
+- Cost.
+
+The benchmark is experimental and must not be marketed as a universal evaluation of the model.
+
+## Experiment B — Semantic Retrieval Benchmark
+
+Create approximately 30–50 realistic retrieval queries.
+
+For each query, identify relevant educational resources through manual relevance labels.
+
+Compare:
+
+1. Keyword search.
+2. Metadata filtering.
+3. Semantic retrieval.
+4. Hybrid retrieval.
+
+Measure:
+
+- Precision@5.
+- Recall@5.
+- MRR.
+- nDCG where feasible.
+- Search latency.
+
+Include difficult examples where exact wording differs significantly from the content being retrieved.
+
+## Experiment C — Dimension Comparison
+
+Compare 768, 1536, and 3072 dimensional embeddings on the same evaluation dataset.
+
+Record:
+
+- Retrieval quality.
+- Storage consumption.
+- Latency.
+- Operational trade-offs.
+
+Document the chosen configuration and rationale.
+
+## Experiment D — Writing Assessment Experiment
+
+Prepare the experimental structure for future Writing evaluation.
+
+Compare Decision 2 rubric scores and generative AI examiner scores against independently assessed essays.
+
+Do not activate it as an official IELTS scoring system without adequate validation.
+
+---
+
+# PART 9 — SECURITY, COST, AND RELIABILITY
+
+Treat the new intelligence layer as an optional subsystem.
+
+Requirements:
+
+1. Keep API keys out of frontend bundles.
+2. Never write plaintext secrets to localStorage.
+3. Reuse the existing secure provider configuration wherever appropriate.
+4. If an additional Google Cloud authentication flow is required for Decisions API, document it.
+5. Do not fabricate compatibility between Gemini Developer API keys and Vertex AI authentication.
+6. Use request timeouts.
+7. Implement controlled retries.
+8. Implement caching where useful.
+9. Record model and API version information.
+10. Handle quota exhaustion and Preview API failures.
+11. Provide a feature-disable mechanism.
+12. Keep the main Reading workflow operational without either experimental model.
+13. Avoid sending sensitive user content to experimental services unnecessarily.
+14. Record usage and cost where the APIs expose sufficient information.
+
+Decision 2 is currently Preview, so the application must clearly identify it as an experimental capability.
+
+Do not make core learning progression dependent on a Preview model.
+
+---
+
+# PART 10 — IMPLEMENTATION STRATEGY
+
+Execute this work incrementally.
+
+### Step 1 — Documentation update
+
+Update ROADMAP.md and all relevant architecture documentation.
+
+Preserve the previously approved roadmap.
+
+### Step 2 — Technical feasibility check
+
+Verify current official API access, SDK compatibility, authentication requirements, endpoint requirements, quota, and API response schemas.
+
+Do not begin implementation using assumptions from old Preview documentation.
+
+### Step 3 — Decision 2 adapter
+
+Build and test the dedicated Decisions API adapter.
+
+Do not connect it directly to the main exercise engine before the adapter is verified.
+
+### Step 4 — Embedding 2 adapter
+
+Build and test the embedding service.
+
+Verify actual vector dimensions and response structure.
+
+### Step 5 — VectorStore
+
+Implement the smallest practical storage solution compatible with the existing architecture.
+
+### Step 6 — Semantic retrieval
+
+Implement question bank and learning resource retrieval.
+
+### Step 7 — Intelligence Lab
+
+Build experimental interfaces for testing both models.
+
+### Step 8 — Benchmarks
+
+Create repeatable test datasets and evaluate real outputs.
+
+### Step 9 — Carefully connect to Rhetora
+
+Once the experiments work:
+
+- Integrate Decision 2 into the optional question QA pipeline.
+- Integrate Embedding 2 into the optional retrieval pipeline.
+- Connect semantic retrieval to Practice Hub where appropriate.
+- Preserve deterministic learning rules.
+- Maintain the existing generative model workflows.
+
+### Step 10 — Final verification
+
+Run builds, tests, and API integration checks where credentials are available.
+
+Update documentation with actual results.
+
+---
+
+# PART 11 — EXPLICIT NON-GOALS
+
+The following are not requested at this stage:
+
+- Rebuilding the entire Rhetora application.
+- Rewriting the Reading curriculum.
+- Rebuilding the Generative AI provider gateway.
+- Replacing Gemini as the primary content generator.
+- Building a complex multi-agent orchestration system.
+- Introducing distributed vector database infrastructure.
+- Implementing a complete Writing Lab.
+- Implementing Speaking and Listening.
+- Automatically assigning official IELTS scores.
+- Requiring Decision 2 for every exercise.
+- Requiring Embedding 2 for every user interaction.
+- Making a Preview API a core production dependency.
+
+The purpose is to expand Rhetora's technical capabilities without compromising the existing product.
+
+---
+
+# PART 12 — ACCEPTANCE CRITERIA
+
+## Documentation
+
+- [ ] ROADMAP.md updated without losing previous content.
+- [ ] Experimental Intelligence Layer documented.
+- [ ] Decision Model Evaluation document created.
+- [ ] Semantic Retrieval Evaluation document created.
+- [ ] Architecture decisions recorded.
+- [ ] Phase 1 scope preserved.
+
+## Gemini Decision 2
+
+- [ ] Dedicated API adapter exists.
+- [ ] Correct Decisions API endpoint is used.
+- [ ] API authentication is verified.
+- [ ] `noul`, `choice`, and `score` schemas are correctly handled.
+- [ ] Probability distributions are parsed correctly.
+- [ ] Errors and unavailable credentials are handled.
+- [ ] A real test request is executed if access is available.
+- [ ] Test results are honestly documented.
+
+## Gemini Embedding 2
+
+- [ ] Dedicated embedding adapter exists.
+- [ ] Correct `embedContent` API integration is used.
+- [ ] Input preparation follows current embedding task instructions.
+- [ ] Vector dimensionality is validated.
+- [ ] VectorStore abstraction exists.
+- [ ] Embeddings can be persisted and retrieved.
+- [ ] Semantic search produces real results.
+- [ ] Model and embedding version metadata are preserved.
+- [ ] Reindexing is documented.
+
+## Intelligence Lab
+
+- [ ] Decision Lab is functional.
+- [ ] Semantic Lab is functional.
+- [ ] Model outputs are inspectable.
+- [ ] Actual metrics are computed from actual results.
+- [ ] Missing data is not represented as fabricated success.
+
+## Existing Rhetora
+
+- [ ] Existing Reading functionality remains operational.
+- [ ] Existing progress data remains intact.
+- [ ] Gemini generation continues working.
+- [ ] Main learning workflows do not depend on experimental APIs.
+- [ ] No critical build or runtime errors are introduced.
+
+---
+
+# FINAL DIRECTIVE
+
+This is an incremental architectural upgrade.
+
+The goal is to make Rhetora capable of exploring a more sophisticated form of AI-assisted education.
+
+Gemini's generative models produce content.
+
+Gemini Decision 2 evaluates structured decisions.
+
+Gemini Embedding 2 provides semantic representation and retrieval.
+
+Rhetora's own learning architecture remains responsible for curriculum, competency progression, and educational decisions.
+
+**Do not confuse adding more AI models with making the application more intelligent. Their value must be demonstrated through measurable improvements in question quality, learning resource retrieval, and adaptive practice.**
+
+Update the roadmap first, inspect the existing implementation, implement the modular experimental layer, run real tests where access permits, and document the results.
+
+Do not stop after generating a technical proposal.
+
+Actually modify the project and its documentation while preserving the existing Rhetora implementation.
+
+At completion, report:
+
+1. Updated roadmap sections.
+2. Architecture changes.
+3. New adapters and services.
+4. Intelligence Lab functionality.
+5. API access and integration status.
+6. Benchmark results.
+7. Remaining limitations.
+8. Whether the existing Reading MVP remains functional.
+
+Be honest about what is implemented, tested, mocked, or still pending.

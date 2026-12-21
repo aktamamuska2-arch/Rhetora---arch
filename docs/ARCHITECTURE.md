@@ -68,3 +68,67 @@ Seluruh evaluasi untuk 8 tipe soal Fase 1 berjalan **deterministik di klien** ta
 - `GEMINI_API_KEY` hanya dibaca di server (`process.env.GEMINI_API_KEY`), tidak pernah dikirim ke klien.
 - Kredensial provider tambahan (OpenAI, Anthropic, Custom OpenAI-compatible) hanya disimpan di **memori sesi React** (tidak pernah ke `localStorage` atau `IndexedDB`), dan diteruskan per permintaan ke route handler server.
 - Endpoint kustom wajib memakai `https://` untuk host jarak jauh; alamat loopback, link-local metadata, dan jaringan privat ditolak oleh `validateExternalEndpointUrl()`.
+
+---
+
+## Ekspansi V1.1 — Experimental Intelligence Layer
+
+```text
+/app
+  /lab/page.tsx                  # Rhetora Intelligence Lab (Decision Lab, Semantic Lab, Evaluation Workspace)
+  /api/intelligence/
+    status/route.ts              # Status env & versi SDK untuk Decision 2 & Embedding 2
+    decision/route.ts            # Proxy server-side Decisions API (gemini-decision-2, v1beta)
+    embed/route.ts               # Proxy server-side embedContent (gemini-embedding-2)
+
+/lib/intelligence/
+  types.ts                       # Kontrak DecisionProvider, EmbeddingProvider, VectorStore, ExperimentRecord
+  task-format.ts                 # Instruksi tugas Gemini Embedding 2, hash konten, guard token
+  decision-provider.ts           # Adapter GeminiDecision2Provider (timeout, retry, error mapping ketat)
+  decision-presets.ts            # 6 preset eksperimen (termasuk Writing Rubric & adversarial test)
+  embedding-provider.ts          # Adapter GeminiEmbedding2Provider (validasi dimensi 768/1536/3072)
+  vector-store.ts                # Matematika kosinus/RRF + IndexedDBVectorStore & InMemoryVectorStore
+  corpus.ts                      # Pembangun korpus terindeks (terpisah dari data profil pengguna)
+  metrics.ts                     # Kalkulator metrik nyata (Accuracy/P/R/F1/FAR/FRR/Brier & P@K/R@K/MRR/nDCG)
+  benchmarks.ts                  # Dataset berlabel (50 kasus Decision + 30 query Retrieval + stub Writing)
+```
+
+### Pembaruan Persistensi Lokal (`rhetora_db`, v2)
+- Object store baru (seluruh store v1 dipertahankan utuh):
+  - `vectors` (`keyPath: 'id'`)
+  - `vectorMeta` (`keyPath: 'key'`)
+  - `experiments` (`keyPath: 'id'`)
+- Preferensi baru pada `kv`: `intelligenceConfig` (toggle independen `decisionEnabled`, `embeddingEnabled`, dimensi default `768`, bobot hybrid).
+
+### SDK & Versi API
+- `@google/genai@3.12.0` (upgrade dari `2.32.0` untuk mendukung `ai.decisions.create`).
+- Seluruh instance `GoogleGenAI` di server menetapkan `apiVersion: 'v1beta'` secara eksplisit.
+
+---
+
+## Ekspansi V1.2 — Hybrid Intelligence System & Governed Competency Graph
+
+```text
+/lib/graph/
+  types.ts                       # Kontrak bertipe: GraphEntity, Relationship, Evidence, Proposal, Reconciliation, Orchestrator
+  canonical.ts                   # Ontologi kanonikal v1.0.0 (immutable, deep-frozen, lintas domain Reading/Writing)
+  proposals.ts                   # Graph Proposal Registry + 8 pemeriksaan tata kelola & siklus status
+  learner-diagnostic.ts          # Learner Diagnostic Graph, status bukti-sadar & hipotesis akar masalah bersaing
+  reconciliation.ts              # Rekonsiliasi sinyal deterministik / Decision 2 / LLM / riwayat pembelajar
+  orchestrator.ts                # State machine orkestrasi terbatas + filter retrieval semantik & efektivitas intervensi
+  index.ts                       # Barrel export
+
+/components/lab/
+  CompetencyGraphTab.tsx         # Eksplorasi read-only Canonical Graph, Learner Diagnostic & Proposal Registry di /lab
+```
+
+### Pembaruan Persistensi Lokal (`rhetora_db`, v3)
+Seluruh store v1 & v2 dipertahankan utuh. Store baru khusus V1.2 (terpisah secara logis):
+- `evidenceRecords` (`keyPath: 'id'`)
+- `learnerCompetencies` (`keyPath: 'competencyId'`)
+- `diagnosticHypotheses` (`keyPath: 'id'`)
+- `interventionHistory` (`keyPath: 'id'`)
+- `graphProposals` (`keyPath: 'id'`)
+Canonical Competency Graph **tidak** disimpan di store mutabel klien melainkan sebagai modul terversi read-only (`CANONICAL_GRAPH_VERSION = '1.0.0'`).
+
+

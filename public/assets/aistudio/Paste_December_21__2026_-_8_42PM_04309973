@@ -1,0 +1,771 @@
+# RHETORA ARCHITECTURAL UPDATE
+## Hybrid Intelligence System, Governed Competency Graph & Evidence-Governed Expansion
+
+### 1. ROLE AND MISSION
+
+Act as Rhetora's Principal Software Architect, Learning Systems Engineer, AI Systems Designer, and Codebase Maintainer.
+
+Your task is to update the existing Rhetora project based on the architectural decisions specified in this document.
+
+This is an incremental architectural evolution, NOT a project restart.
+
+You must first inspect the existing repository, current implementation, architecture, data models, services, AI integrations, and roadmap. Understand what has already been implemented before making changes.
+
+Some previous architectural work may already have introduced Gemini Decision 2, Gemini Embedding 2, AI provider adapters, assessment mechanisms, or related components. Verify their actual implementation instead of assuming that previous instructions were successfully completed.
+
+Reuse and improve existing implementations wherever possible. Avoid creating duplicate services, competing data models, redundant abstractions, or parallel architectural systems.
+
+Do not remove existing functionality unless a genuine architectural conflict makes it necessary. When a change is necessary, preserve backward compatibility wherever reasonably possible.
+
+Your objective is to make Rhetora evolve into a coherent, interconnected intelligent learning system.
+
+---
+
+# 2. ESTABLISHED ARCHITECTURAL PHILOSOPHY
+
+Rhetora has officially adopted the **Hybrid Intelligence System** philosophy.
+
+Its foundational principle is:
+
+"Each competency is assessed independently using appropriate evaluation mechanisms, while a higher-level intelligence layer understands the relationships, dependencies, interactions, and potential root causes across competencies."
+
+This means Rhetora must avoid two architectural extremes.
+
+**Extreme A: Completely isolated assessment**
+
+Each evaluator independently produces scores, and the system merely displays them. This loses the relationships between competencies and prevents meaningful root-cause analysis.
+
+**Extreme B: Completely unified assessment**
+
+All abilities are merged into one general proficiency representation. This sacrifices the precision and distinct characteristics of individual competencies.
+
+Rhetora must combine specialized evaluation with system-level reasoning.
+
+The architecture should therefore contain two complementary intelligence layers:
+
+### Layer 1: Specialized Intelligence
+
+Responsible for evaluating individual skills and competencies.
+
+Examples:
+
+- Reading comprehension.
+- Paraphrase recognition.
+- Reading inference.
+- Vocabulary range.
+- Lexical precision.
+- Collocation competence.
+- Argument development.
+- Task Response.
+- Coherence and Cohesion.
+- Grammatical Range and Accuracy.
+
+Each evaluator must use an assessment method appropriate to the competency being evaluated.
+
+### Layer 2: System-Level Intelligence
+
+Responsible for reasoning across the specialized assessment results.
+
+It should be capable of:
+
+- Identifying relationships between competencies.
+- Recognizing recurring patterns of errors.
+- Formulating root-cause hypotheses.
+- Detecting potentially conflicting assessment results.
+- Identifying prerequisite weaknesses.
+- Understanding shared cognitive processes.
+- Selecting interventions based on interconnected weaknesses.
+- Observing whether an intervention improves the intended competency.
+- Detecting potential transfer of learning across Reading and Writing.
+
+The second layer must not indiscriminately merge individual assessments. It must reason over them while preserving their original identities, evidence, and uncertainty.
+
+---
+
+# 3. ARCHITECTURAL DECISION: GOVERNED COMPETENCY GRAPH
+
+Rhetora adopts a **Governed Competency Graph** architecture.
+
+The competency structure must have a stable foundation, while allowing AI to propose new knowledge based on accumulated evidence.
+
+The system must distinguish three mechanisms:
+
+1. Canonical Competency Graph.
+2. Learner Diagnostic Graph.
+3. Graph Proposal Registry.
+
+These mechanisms must have different responsibilities and different permission boundaries.
+
+## A. Canonical Competency Graph
+
+This represents Rhetora's official competency ontology.
+
+It contains the approved conceptual structure of the learning system, including:
+
+- Domains.
+- Assessment dimensions.
+- Competencies.
+- Indicators.
+- Error pattern classifications.
+- Relationships between competencies.
+- Relevant intervention mappings.
+
+The Canonical Competency Graph is the reference structure used by assessment, diagnosis, retrieval, and adaptive learning services.
+
+It must be versioned and governed.
+
+No ordinary learner activity or unvalidated AI-generated diagnosis may directly modify its canonical structure.
+
+The graph must support multiple relationships rather than forcing every competency into a rigid parent-child tree.
+
+This matters because some competencies are shared across multiple learning domains.
+
+For example, vocabulary knowledge can influence both Reading comprehension and Writing performance. It should not be duplicated merely because it appears in different contexts.
+
+## B. Learner Diagnostic Graph
+
+This represents the evolving learning state of an individual learner.
+
+Unlike the Canonical Competency Graph, it is dynamic.
+
+It may contain:
+
+- Observed learner performance.
+- Competency estimates.
+- Detected error patterns.
+- Diagnostic hypotheses.
+- Potential prerequisite weaknesses.
+- Cross-competency relationships.
+- Intervention history.
+- Reassessment outcomes.
+- Evidence of improvement or regression.
+
+The Learner Diagnostic Graph must reference canonical competency identifiers whenever possible.
+
+However, it must not modify the Canonical Competency Graph simply because an individual learner displays a new pattern.
+
+Learner-specific hypotheses must remain learner-specific unless evidence supports a broader architectural proposal.
+
+This separation is essential to prevent individual diagnostic assumptions from contaminating Rhetora's global competency model.
+
+## C. Graph Proposal Registry
+
+This is the mechanism that enables **Evidence-Governed Expansion**.
+
+AI is permitted to propose:
+
+- New competency relationships.
+- Previously unidentified competency dependencies.
+- New competency nodes.
+- New indicators.
+- New recurring error patterns.
+- Additional intervention mappings.
+
+However, proposing something is fundamentally different from validating it.
+
+All proposed changes must enter the Graph Proposal Registry before they can become part of the Canonical Competency Graph.
+
+A proposal should contain:
+
+- Proposal ID.
+- Proposed entity or relationship.
+- Definition and explanation.
+- Pedagogical rationale.
+- Supporting evidence references.
+- Relevant learning contexts.
+- Confidence or uncertainty information.
+- Potential counterevidence.
+- Existing graph entities that may overlap with the proposal.
+- Validation status.
+- Creation time and source.
+- Applicable graph version.
+
+The registry should support the following states:
+
+- `proposed`
+- `under_validation`
+- `provisionally_supported`
+- `validated`
+- `rejected`
+- `inconclusive`
+
+The exact lifecycle may be adjusted to fit the existing architecture, but the distinction between a hypothesis and an approved canonical entity must remain explicit.
+
+### Governance requirements
+
+Before a new competency or relationship is promoted into the canonical structure, the system should examine:
+
+1. Whether an equivalent competency or relationship already exists.
+2. Whether the proposal has a clear operational definition.
+3. Whether the proposed competency can be observed or meaningfully assessed.
+4. Whether supporting evidence comes from sufficiently distinct learning contexts.
+5. Whether alternative explanations or counterexamples exist.
+6. Whether the relationship is consistent with the existing competency ontology.
+7. Whether it has a clear pedagogical purpose.
+8. Whether it can be mapped to assessment, learning resources, or interventions.
+
+Use configurable evidence requirements rather than arbitrary hardcoded sample counts.
+
+Do not treat a pattern found in one essay as sufficient evidence for a new universal competency.
+
+A low-confidence proposal should remain provisional or inconclusive.
+
+If the project does not currently have an administrative approval interface, implement the underlying governance mechanism without unnecessarily introducing a complete administration dashboard.
+
+The normal learning process must not be blocked by global ontology proposals awaiting review.
+
+**Important boundary:**
+
+AI may freely formulate learner-specific diagnostic hypotheses within the permitted diagnostic workflow.
+
+AI may also discover and propose global competency expansions.
+
+But canonical ontology changes must pass the defined validation and governance process.
+
+This is the selected architecture, not an optional alternative.
+
+---
+
+# 4. COMPETENCY GRAPH DATA MODEL
+
+Implement a typed graph model that is capable of representing relationships between different kinds of educational entities.
+
+Do not treat the entire graph as a generic collection of untyped nodes.
+
+The following entity types should serve as the initial conceptual foundation:
+
+| Entity | Responsibility |
+|---|---|
+| Domain | Broad learning area, such as Reading or Writing |
+| Assessment Dimension | An assessment criterion, such as IELTS Task Response or Lexical Resource |
+| Competency | An ability the learner needs to develop |
+| Indicator | A more specific observable aspect of a competency |
+| Error Pattern | A recurring form of weakness or incorrect performance |
+| Intervention | A learning activity, exercise, explanation, or instructional strategy |
+
+Evidence records should be represented separately and referenced by graph entities or relationships. Do not turn every individual response or evidence record into a permanent graph node unless there is a clear technical reason.
+
+### Important conceptual distinction
+
+An IELTS assessment dimension is not automatically a competency.
+
+For example:
+
+**Assessment Dimension: Lexical Resource**
+
+May be evaluated through several competencies:
+
+- Vocabulary range.
+- Lexical precision.
+- Collocation competence.
+- Contextual vocabulary usage.
+- Register awareness.
+
+Those competencies may have more specific indicators.
+
+For example:
+
+Lexical Precision:
+- Accurate word selection.
+- Appropriate meaning in context.
+- Semantic distinction between similar words.
+
+An observed error pattern might be:
+
+- Inappropriate word choice.
+- Repetitive vocabulary.
+- Unnatural collocations.
+
+An error pattern is evidence of a possible weakness. It is not automatically the root cause.
+
+The system must preserve these distinctions in its data model.
+
+### Cross-domain competencies
+
+Do not force Vocabulary and Grammar to exist only as sibling domains alongside Reading and Writing.
+
+Some capabilities are cross-cutting competency families.
+
+For example:
+
+- Vocabulary knowledge may influence Reading and Writing.
+- Paraphrase recognition may support Reading comprehension and Writing expression.
+- Argument development may influence Task Response and coherence.
+- Grammatical control may affect both reading interpretation and written expression.
+
+The graph must accommodate these cross-domain relationships without unnecessary duplication.
+
+### Relationship types
+
+The initial graph should support typed relationships such as:
+
+- `measured_by`
+- `has_indicator`
+- `has_error_pattern`
+- `prerequisite_of`
+- `contributes_to`
+- `shares_process_with`
+- `may_explain`
+- `addressed_by`
+- `supports_transfer_to`
+
+You may refine these names to fit the existing codebase, but their semantics must remain clear.
+
+Do not confuse correlation, pedagogical dependency, and causation.
+
+For example:
+
+`may_explain` must represent a diagnostic hypothesis, not a proven causal relationship.
+
+`prerequisite_of` should represent an intentional pedagogical dependency, not merely the observation that two scores are correlated.
+
+Relationships should preserve relevant metadata, including provenance, evidence references, validation status, applicable context, and confidence or uncertainty where appropriate.
+
+---
+
+# 5. SYSTEM-LEVEL REASONING AND ROOT-CAUSE ANALYSIS
+
+The System-Level Intelligence layer must be capable of reasoning across the graph.
+
+Its purpose is not simply to list weak competencies.
+
+It should investigate how multiple observed weaknesses might be connected.
+
+Example:
+
+A learner demonstrates:
+
+- Weak argument development.
+- Poor integration of supporting evidence.
+- Inconsistent paragraph progression.
+
+A basic assessment system may generate three unrelated recommendations.
+
+Rhetora should instead investigate whether these observations might share a deeper weakness, such as argument planning or the ability to distinguish claims, evidence, and explanations.
+
+The system should:
+
+1. Collect the observations.
+2. Map them to the relevant indicators and competencies.
+3. Examine relevant graph relationships.
+4. Generate plausible root-cause hypotheses.
+5. Identify evidence supporting each hypothesis.
+6. Identify evidence that contradicts it.
+7. Estimate uncertainty.
+8. Determine whether additional diagnostic exercises are required.
+9. Recommend interventions targeting the most plausible underlying weakness.
+
+Do not automatically conclude that every group of correlated errors shares one root cause.
+
+The system must be capable of maintaining multiple competing hypotheses.
+
+When the available evidence cannot distinguish between them, it should gather more evidence rather than force a conclusion.
+
+---
+
+# 6. ASSESSMENT SYSTEM INTEGRATION
+
+The graph must integrate with Rhetora's existing and planned assessment architecture.
+
+In particular, retain the intended collaboration between:
+
+### Gemini Decision 2
+
+Acts as a structured assessment component where appropriate.
+
+For IELTS Writing, it can evaluate rubric dimensions and specific indicators through structured Decisions API questions.
+
+Do not treat it as an ordinary conversational model.
+
+Its API limitations must be respected. In particular, do not assume conventional system instructions or unsupported GenerateContent functionality. Use the actual supported per-question instructions and criteria mechanisms.
+
+Preserve score distributions and available uncertainty-related outputs instead of storing only a final number.
+
+### Generative LLM Diagnostic
+
+Receives relevant information, including:
+
+- Original learner response.
+- Decision 2 evaluation.
+- Relevant rubric.
+- Specific weak indicators.
+- Relevant evidence spans.
+- Competency graph context.
+- Relevant learning history.
+
+It must investigate the assessment results, not blindly rationalize them.
+
+It should explain:
+
+- What appears to be wrong.
+- Where the evidence occurs.
+- Why it matters.
+- Which competency may be involved.
+- What the learner should improve.
+
+Every diagnostic statement should be traceable to actual evidence where possible.
+
+If the model cannot find evidence supporting an assessment signal, it must be able to challenge that signal.
+
+### Evidence Reconciliation
+
+Assessment components must not be treated as unquestionable authorities.
+
+Rhetora should reconcile:
+
+- Structured scoring results.
+- LLM diagnostic evidence.
+- Deterministic validation.
+- Historical learner performance.
+
+When meaningful disagreement occurs, the system should mark the result as uncertain and determine whether further evaluation is necessary.
+
+Do not create fabricated confidence values.
+
+Distinguish actual model-provided uncertainty signals from heuristic confidence estimates produced by the application.
+
+### IELTS assessment integrity
+
+Keep the official IELTS assessment dimensions distinct from Rhetora's additional diagnostic competencies.
+
+Estimated scores should not be presented as official IELTS band scores unless an appropriate validation process has established that claim.
+
+Preserve the rubric version and model version associated with each assessment.
+
+---
+
+# 7. EMBEDDING AND ADAPTIVE LEARNING INTEGRATION
+
+The competency graph must work with Rhetora's semantic retrieval and adaptive learning mechanisms.
+
+Gemini Embedding 2 may be used to retrieve semantically relevant learning resources.
+
+Potential retrieval targets include:
+
+- Study materials.
+- Explanations.
+- Exercise banks.
+- Example sentences.
+- Error explanations.
+- Learning strategies.
+- Relevant question sets.
+
+Embedding retrieval must be associated with structured competency metadata where possible.
+
+For example, a detected weakness in collocation competence should help retrieve resources related to collocations, academic language, contextual vocabulary use, and appropriate practice.
+
+However:
+
+**Semantic similarity is not proof of pedagogical relevance or correctness.**
+
+Retrieval results should be filtered or evaluated using relevant metadata, competency relationships, learning level, context, and curriculum alignment.
+
+Embedding models are retrieval components, not the source of truth for Rhetora's knowledge structure.
+
+The Adaptive Intervention Engine must consider:
+
+- The learner's current competency state.
+- The most plausible weaknesses.
+- Diagnostic uncertainty.
+- Prerequisite competencies.
+- Existing learning resources.
+- Past interventions.
+- Previous intervention outcomes.
+- Current learning objectives.
+
+It should select an existing exercise when appropriate and request generative exercise creation when the existing learning library is insufficient.
+
+Generated learning content must pass a quality validation stage before becoming a learner-facing exercise.
+
+---
+
+# 8. LEARNING FEEDBACK LOOP
+
+The system must be designed as a continuous learning cycle.
+
+The intended sequence is:
+
+1. Learner performs an activity.
+2. Evidence is collected.
+3. Specialized evaluators assess performance.
+4. Evidence reconciliation examines assessment consistency.
+5. Learner Diagnostic Graph is updated.
+6. System-Level Intelligence investigates relationships and root causes.
+7. Adaptive Intervention Engine selects an intervention.
+8. Embedding retrieval and generative models provide the required learning resources.
+9. The learner completes the intervention.
+10. Rhetora reassesses the targeted competency.
+11. Learner competency estimates are updated.
+12. The system examines whether the intervention produced meaningful improvement.
+
+Do not assume a single improvement after one exercise proves durable learning.
+
+Use multiple samples, varying questions, and transfer tests where appropriate.
+
+The system should distinguish:
+
+- Immediate task performance.
+- Improvement after intervention.
+- Consistent competency development.
+- Transfer to a different learning context.
+
+Intervention effectiveness should be recorded so the system can gradually improve its selection strategy.
+
+---
+
+# 9. LEARNER COMPETENCY STATE
+
+Do not reduce the learner's English ability to one universal score.
+
+Maintain competency-level estimates.
+
+Each competency state should ideally contain:
+
+- Current proficiency estimate.
+- Available assessment evidence.
+- Uncertainty or confidence information.
+- Number and diversity of relevant observations.
+- Historical trend.
+- Last assessment time.
+- Related error patterns.
+- Relevant interventions.
+- Reassessment outcomes.
+
+The system must distinguish between:
+
+- A competency that appears weak.
+- A competency that has not been evaluated sufficiently.
+- A competency for which assessment results are inconsistent.
+- A competency that appears to be improving.
+- A competency that has demonstrated transfer to a new context.
+
+Avoid treating missing evidence as evidence of weakness.
+
+Preserve historical states instead of overwriting the learner's entire history with the latest assessment.
+
+---
+
+# 10. ORCHESTRATION AND SYSTEM CONTROL
+
+The application layer must coordinate the intelligent components.
+
+Do not allow unrestricted agent-to-agent interactions.
+
+The orchestration layer should determine:
+
+- Which evaluator should run.
+- What information should be provided.
+- Whether a previous result can be reused.
+- Whether additional assessment is necessary.
+- Whether a disagreement requires escalation.
+- Whether the graph needs updating.
+- Whether retrieval is required.
+- Whether an exercise should be generated.
+- Whether the generated exercise passed validation.
+- When the process should terminate.
+
+The orchestration layer should use explicit workflow states, predictable interfaces, and bounded execution paths.
+
+Do not add unnecessary AI agents merely because the system is designed to be intelligent.
+
+Prefer deterministic application logic for routing, validation, permissions, and state management where possible.
+
+AI should be used where interpretation, reasoning, diagnosis, or generation genuinely requires it.
+
+The overall architecture should remain observable, testable, and maintainable.
+
+---
+
+# 11. ENGINEERING CONSTRAINTS
+
+The conceptual architecture must not become an excuse for premature overengineering.
+
+Follow these implementation constraints:
+
+1. Inspect the existing technology stack and preserve it unless there is a strong technical justification for change.
+2. Reuse existing AI provider adapters, services, models, and utilities.
+3. Avoid introducing a dedicated graph database unless the existing data architecture genuinely requires one.
+4. A typed graph representation using the current persistence layer may be sufficient initially.
+5. Do not introduce a separate vector database if the existing retrieval infrastructure already provides an appropriate solution.
+6. Keep canonical graph data, learner-specific diagnostic data, and global graph proposals logically separated.
+7. Use stable identifiers and versioning.
+8. Preserve evidence provenance.
+9. Implement schema validation and appropriate error handling.
+10. Ensure model failures and unavailable providers do not corrupt learner state.
+11. Avoid unnecessary changes to existing user interfaces.
+12. Do not implement all future capabilities at once.
+
+The architecture should be extensible without requiring every planned capability to exist today.
+
+Where a component is not yet required by the active product phase, establish an appropriate contract or integration boundary instead of implementing a large speculative subsystem.
+
+Keep Rhetora's IELTS Academic direction intact and do not silently change its established curriculum or product priorities.
+
+---
+
+# 12. IMPLEMENTATION WORKFLOW
+
+Execute this task in the following order.
+
+### Phase A: Repository Inspection
+
+Inspect:
+
+- Existing architecture.
+- Application structure.
+- Data models.
+- Assessment implementation.
+- Gemini Decision 2 integration, if present.
+- Gemini Embedding 2 integration, if present.
+- AI provider abstractions.
+- Existing curriculum structures.
+- Exercise generation and retrieval.
+- Existing learner state and progress mechanisms.
+- Current roadmap and documentation.
+
+Identify what already exists and what is missing.
+
+Do not duplicate working systems.
+
+### Phase B: Architectural Reconciliation
+
+Compare the actual implementation with the architectural decisions in this document.
+
+Identify:
+
+- Existing components that can be reused.
+- Components that need refinement.
+- Missing interfaces.
+- Data model conflicts.
+- Potential circular dependencies.
+- Risks of unnecessary complexity.
+- Changes required to support the governed graph architecture.
+
+Create or update a concise architectural decision record documenting the decisions.
+
+### Phase C: Design and Data Contracts
+
+Update the relevant architecture documentation and define the required contracts for:
+
+- Canonical Competency Graph.
+- Learner Diagnostic Graph.
+- Graph Proposal Registry.
+- Typed graph nodes and relationships.
+- Evidence records.
+- Diagnostic hypotheses.
+- Learner competency state.
+- Assessment reconciliation.
+- Adaptive intervention orchestration.
+
+Reuse existing naming conventions and code organization.
+
+### Phase D: Incremental Implementation
+
+Implement the necessary foundational changes that fit the current project phase.
+
+Prioritize:
+
+1. Clear separation between canonical competencies and learner-specific diagnostics.
+2. Typed graph entities and relationships.
+3. Evidence provenance and validation states.
+4. Proposal governance.
+5. Integration boundaries with assessment and adaptive learning.
+6. Compatibility with the existing AI provider architecture.
+
+Do not create an enormous competency taxonomy merely to demonstrate the architecture.
+
+Start with a small, meaningful set of existing IELTS competencies and preserve the ability to expand it.
+
+Do not implement a complete graph administration interface unless the existing application architecture genuinely requires it.
+
+### Phase E: Validation and Testing
+
+Add or update tests for:
+
+- Graph entity validation.
+- Relationship type validation.
+- Canonical graph versioning.
+- Proposal lifecycle and validation.
+- Separation of learner-specific hypotheses from canonical data.
+- Evidence provenance.
+- Assessment uncertainty handling.
+- Model failure handling.
+- Adaptive intervention integration.
+- Regression protection for existing features.
+
+Pay special attention to ensuring that ordinary learner activity cannot directly mutate the canonical competency ontology.
+
+### Phase F: Roadmap Synchronization
+
+Update the existing Rhetora roadmap.
+
+Separate capabilities into:
+
+- Foundational architecture.
+- Current implementation priorities.
+- Near-term extensions.
+- Future advanced intelligence capabilities.
+
+Do not silently promote every conceptual capability into an immediate implementation requirement.
+
+Preserve the established Reading and Writing curriculum direction.
+
+---
+
+# 13. ACCEPTANCE CRITERIA
+
+The update is complete when the following conditions are satisfied:
+
+1. Rhetora's Hybrid Intelligence System philosophy is reflected in the architecture.
+2. Specialized assessment and system-level reasoning have distinct responsibilities.
+3. Canonical Competency Graph and Learner Diagnostic Graph are separated.
+4. AI can propose new competencies and relationships through the Graph Proposal Registry.
+5. Unvalidated proposals cannot directly modify the canonical graph.
+6. Graph entities distinguish assessment dimensions, competencies, indicators, and error patterns.
+7. Cross-domain competencies can be represented without unnecessary duplication.
+8. Relationships preserve semantic meaning, provenance, and validation information.
+9. Diagnostic hypotheses can retain uncertainty and competing explanations.
+10. Assessment outputs can inform the graph without being treated as unquestionable truth.
+11. Semantic retrieval can use competency context.
+12. Adaptive interventions can use graph information and historical evidence.
+13. Reassessment can update learner state without destroying historical evidence.
+14. Existing application functionality remains intact.
+15. The implementation does not introduce unnecessary infrastructure or speculative complexity.
+
+---
+
+# 14. FINAL INSTRUCTIONS
+
+Do not treat this document as a request to rebuild Rhetora from scratch.
+
+Treat it as an architectural update to an evolving project.
+
+Do not make assumptions about features that already exist. Verify them in the repository.
+
+Do not ask me to choose between architectural approaches already decided in this document.
+
+You are responsible for making sound technical decisions within the established philosophy.
+
+When details are unspecified, choose the simplest robust implementation that preserves future extensibility.
+
+Prioritize architectural coherence over the number of AI components.
+
+Prioritize evidence-based intelligence over impressive but unsupported AI claims.
+
+Prioritize meaningful interactions between components over disconnected feature additions.
+
+Most importantly, think about Rhetora as an interconnected system. Every architectural change should be evaluated based on how it affects the other components, their dependencies, the resulting feedback loops, failure propagation, maintainability, and the learning outcomes.
+
+Before finishing, report:
+
+1. What you discovered in the existing codebase.
+2. What architectural changes you made.
+3. Which files were modified or created.
+4. How the new components interact.
+5. Which tests were executed and their results.
+6. What remains intentionally unimplemented.
+7. Any architectural risks or limitations that still require attention.
+
+Do not claim that an integration or test is complete unless it has actually been implemented and verified.
+
+The final result should be a coherent evolution of Rhetora, not a collection of newly added architectural concepts.

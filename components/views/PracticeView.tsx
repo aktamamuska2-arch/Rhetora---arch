@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, CheckCircle2, XCircle } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Loader2, Search, X, XCircle } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useRhetora } from '@/components/AppContext';
 import {
@@ -15,6 +15,8 @@ import {
   ERROR_CATEGORY_LABELS,
 } from '@/lib/rhetora/adaptive';
 import { evaluateAnswer } from '@/lib/rhetora/evaluation';
+import { vectorStore } from '@/lib/intelligence/vector-store';
+import type { VectorSearchResult } from '@/lib/intelligence/types';
 import { PassagePane } from '@/components/PassagePane';
 import { ExerciseRenderer, isResponseReady } from '@/components/exercises/ExerciseRenderer';
 import type { EvaluationResult, Question, UserResponse } from '@/lib/rhetora/types';
@@ -27,12 +29,18 @@ export function PracticeView() {
     skills,
     preferences,
     updatePreferences,
+    intelligenceConfig,
     recordAttempt,
   } = useRhetora();
 
   const [tab, setTab] = useState<'hub' | 'bank'>('hub');
   const [domainFilter, setDomainFilter] = useState<string>('all');
   const [typeFilter, setTypeFilter] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchMode, setSearchMode] = useState<'keyword' | 'semantic' | 'hybrid'>('hybrid');
+  const [searching, setSearching] = useState(false);
+  const [searchNote, setSearchNote] = useState<string | null>(null);
+  const [searchHits, setSearchHits] = useState<VectorSearchResult[] | null>(null);
   const [activeQuestion, setActiveQuestion] = useState<Question | null>(null);
   const [draftAnswer, setDraftAnswer] = useState<UserResponse | undefined>(undefined);
   const [feedback, setFeedback] = useState<EvaluationResult | null>(null);
@@ -54,7 +62,7 @@ export function PracticeView() {
 
   const filteredQuestions = useMemo(() => {
     const pMap = new Map(passages.map((p) => [p.id, p]));
-    return questions
+    const base = questions
       .filter((q) => q.validationStatus === 'approved')
       .filter((q) => {
         if (domainFilter !== 'all') {
@@ -64,7 +72,158 @@ export function PracticeView() {
         if (typeFilter !== 'all' && q.type !== typeFilter) return false;
         return true;
       });
-  }, [questions, passages, domainFilter, typeFilter]);
+
+    if (!searchHits) return base;
+
+    const scoreByQuestionId = new Map<string, number>();
+    const scoreByPassageId = new Map<string, number>();
+    for (const hit of searchHits) {
+      if (hit.record.kind === 'question') {
+        const rawId = hit.record.id.replace(/^question:/, '');
+        scoreByQuestionId.set(rawId, hit.combinedScore);
+      } else if (hit.record.kind === 'passage') {
+        const rawId = hit.record.id.replace(/^passage:/, '');
+        scoreByPassageId.set(rawId, hit.combinedScore);
+      }
+    }
+
+    return base
+      .map((q) => {
+        const direct = scoreByQuestionId.get(q.id);
+        const viaPassage = scoreByPassageId.get(q.passageId);
+        const best = Math.max(direct ?? -1, viaPassage !== undefined ? viaPassage * 0.92 : -1);
+        return { q, best };
+      })
+      .filter((x) => x.best >= 0)
+      .sort((a, b) => b.best - a.best)
+      .map((x) => x.q);
+  }, [questions, passages, domainFilter, typeFilter, searchHits]);
+
+  const rankSignalMap = useMemo(() => {
+    const map = new Map<string, { score: number; mode: 'semantic' | 'keyword' | 'hybrid' }>();
+    if (!searchHits) return map;
+    for (const hit of searchHits) {
+      if (hit.record.kind === 'question') {
+        const rawId = hit.record.id.replace(/^question:/, '');
+        map.set(rawId, { score: hit.similarityScore || hit.keywordScore, mode: hit.mode });
+      }
+    }
+    return map;
+  }, [searchHits]);
+
+  const runBankSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = searchQuery.trim();
+    if (!q) {
+      setSearchHits(null);
+      setSearchNote(null);
+      return;
+    }
+
+    setSearching(true);
+    setSearchNote(null);
+
+    try {
+      const meta = await vectorStore.getIndexMetadata();
+      const useSemantic =
+        intelligenceConfig.embeddingEnabled &&
+        searchMode !== 'keyword' &&
+        meta !== null &&
+        meta.documentCount > 0;
+
+      if (!useSemantic) {
+        // Fallback to fast local lexical search over approved questions + passages
+        const qLower = q.toLowerCase();
+        const pMap = new Map(passages.map((p) => [p.id, p]));
+        const tokens = qLower.split(/\s+/).filter((t) => t.length >= 2);
+        const localHits: VectorSearchResult[] = [];
+        for (const item of questions) {
+          if (item.validationStatus !== 'approved') continue;
+          const p = pMap.get(item.passageId);
+          const hay = `${item.prompt} ${item.skillLabel} ${p?.title ?? ''} ${p?.paragraphs.map((pr) => pr.text).join(' ') ?? ''}`.toLowerCase();
+          const matched = tokens.filter((t) => hay.includes(t)).length;
+          if (matched > 0) {
+            localHits.push({
+              record: {
+                id: `question:${item.id}`,
+                kind: 'question',
+                title: item.skillLabel,
+                text: item.prompt,
+                metadata: {
+                  chapterId: item.chapterId,
+                  passageId: item.passageId,
+                  questionType: item.type,
+                  cefrTarget: item.cefrTarget,
+                },
+                model: 'lexical',
+                dimensions: 768,
+                embeddingVersion: 'local',
+                contentHash: '',
+                indexedAt: '',
+              },
+              similarityScore: 0,
+              keywordScore: matched / Math.max(1, tokens.length),
+              combinedScore: matched / Math.max(1, tokens.length),
+              rank: 0,
+              mode: 'keyword',
+            });
+          }
+        }
+        setSearchHits(localHits);
+        if (searchMode !== 'keyword') {
+          setSearchNote(
+            !intelligenceConfig.embeddingEnabled
+              ? 'Embedding 2 nonaktif di Pengaturan — menampilkan hasil pencarian kata kunci lokal.'
+              : 'Indeks semantik belum dibuat — buka Intelligence Lab untuk melakukan indexing agar mode semantik aktif.'
+          );
+        } else {
+          setSearchNote(`Ditemukan ${localHits.length} kecocokan kata kunci lokal.`);
+        }
+        return;
+      }
+
+      const res = await fetch('/api/intelligence/embed', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'query',
+          text: q,
+          taskFormat: 'search_query',
+          dimensions: meta.dimensions,
+        }),
+      });
+      const data = (await res.json()) as { vector?: number[]; model?: string; message?: string };
+      if (!res.ok || !data.vector) {
+        setSearchNote(
+          data.message || 'Gagal memanggil Embedding 2 — gunakan mode Keyword atau periksa status server.'
+        );
+        return;
+      }
+
+      const hits = await vectorStore.search(data.vector, q, {
+        topK: 40,
+        mode: searchMode,
+        expectedModel: meta.model,
+        expectedDimensions: meta.dimensions,
+        filters: { kinds: ['question', 'passage'] },
+        hybridWeight: intelligenceConfig.hybridWeight,
+      });
+      setSearchHits(hits);
+      setSearchNote(
+        `Mode ${searchMode === 'hybrid' ? 'Hybrid RRF' : 'Semantic'} · ${meta.model} (${meta.dimensions} dim). Skor adalah sinyal pemeringkatan, bukan probabilitas.`
+      );
+    } catch {
+      setSearchNote('Terjadi kesalahan saat mencari indeks vektor.');
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const clearBankSearch = () => {
+    setSearchQuery('');
+    setSearchHits(null);
+    setSearchNote(null);
+  };
 
   const openPracticeQuestion = (q: Question) => {
     setActiveQuestion(q);
@@ -314,6 +473,68 @@ export function PracticeView() {
         </div>
       ) : (
         <section className="flex flex-col gap-5">
+          <form
+            onSubmit={(e) => void runBankSearch(e)}
+            className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-4 flex flex-col gap-3"
+          >
+            <div className="flex flex-col md:flex-row gap-2.5">
+              <div className="relative flex-1">
+                <Search
+                  className="w-4 h-4 text-[var(--ink-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Cari soal secara semantik atau kata kunci (mis. parafasa klaim peneliti / implied bias)..."
+                  aria-label="Cari soal di Bank Soal"
+                  className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] pl-9 pr-8 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={clearBankSearch}
+                    aria-label="Hapus pencarian"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+              <select
+                value={searchMode}
+                onChange={(e) =>
+                  setSearchMode(e.target.value as 'keyword' | 'semantic' | 'hybrid')
+                }
+                aria-label="Mode pencarian"
+                className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-medium text-[var(--ink)]"
+              >
+                <option value="hybrid">Hybrid (RRF)</option>
+                <option value="semantic">Semantic (Embedding 2)</option>
+                <option value="keyword">Keyword Lokal</option>
+              </select>
+              <button
+                type="submit"
+                disabled={searching}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white dark:text-slate-950 text-xs font-semibold disabled:opacity-60 whitespace-nowrap shrink-0"
+              >
+                {searching && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>Cari</span>
+              </button>
+            </div>
+            {searchNote && (
+              <p className="text-[11px] text-[var(--ink-secondary)]">
+                {searchNote}{' '}
+                {searchNote.includes('Intelligence Lab') && (
+                  <Link href="/lab" className="text-[var(--accent)] font-medium hover:underline">
+                    Buka Intelligence Lab →
+                  </Link>
+                )}
+              </p>
+            )}
+          </form>
+
           <div className="flex flex-col sm:flex-row gap-3">
             <div className="flex flex-col gap-1 sm:w-64">
               <label htmlFor="filter-domain" className="text-xs text-[var(--ink-muted)]">
@@ -357,6 +578,7 @@ export function PracticeView() {
             {filteredQuestions.slice(0, 40).map((q) => {
               const p = passages.find((item) => item.id === q.passageId);
               const dom = p ? getDomainById(p.domainId) : null;
+              const signal = rankSignalMap.get(q.id);
               return (
                 <div
                   key={q.id}
@@ -375,6 +597,14 @@ export function PracticeView() {
                         <>
                           <span aria-hidden="true">·</span>
                           <span className="font-medium text-[var(--ink)]">AI</span>
+                        </>
+                      )}
+                      {signal && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono-num text-[var(--ink-secondary)]">
+                            {signal.mode === 'keyword' ? 'kw' : 'cos'} {signal.score.toFixed(2)}
+                          </span>
                         </>
                       )}
                     </div>

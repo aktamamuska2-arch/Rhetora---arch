@@ -9,10 +9,19 @@ import type {
   TestSessionRecord,
   UserPreferences,
 } from './types';
+import type { ExperimentRecord, IntelligenceConfig } from '@/lib/intelligence/types';
+import type {
+  DiagnosticHypothesis,
+  EvidenceRecord,
+  GraphProposal,
+  InterventionRecord,
+  LearnerCompetencyState,
+  LearnerDiagnosticGraph,
+} from '@/lib/graph/types';
 import { SEED_PASSAGES, SEED_QUESTIONS } from './seed';
 
 const DB_NAME = 'rhetora_db';
-const DB_VERSION = 1;
+const DB_VERSION = 3;
 
 export interface RhetoraSnapshot {
   passages: Passage[];
@@ -24,7 +33,22 @@ export interface RhetoraSnapshot {
   summary: SessionSummary;
   preferences: UserPreferences;
   aiSettings: AISettingsPersisted;
+  intelligenceConfig: IntelligenceConfig;
+  experiments: ExperimentRecord[];
+  evidenceRecords: EvidenceRecord[];
+  learnerCompetencies: LearnerCompetencyState[];
+  diagnosticHypotheses: DiagnosticHypothesis[];
+  interventionHistory: InterventionRecord[];
+  graphProposals: GraphProposal[];
 }
+
+export const DEFAULT_INTELLIGENCE_CONFIG: IntelligenceConfig = {
+  decisionEnabled: true,
+  embeddingEnabled: true,
+  embeddingDimension: 768,
+  hybridWeight: 0.72,
+  duplicateWarningSimilarity: 0.86,
+};
 
 export const DEFAULT_PREFERENCES: UserPreferences = {
   theme: 'dark',
@@ -89,6 +113,31 @@ function openDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains('kv')) {
         db.createObjectStore('kv', { keyPath: 'key' });
+      }
+      if (!db.objectStoreNames.contains('vectors')) {
+        db.createObjectStore('vectors', { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains('vectorMeta')) {
+        db.createObjectStore('vectorMeta', { keyPath: 'key' });
+      }
+      if (!db.objectStoreNames.contains('experiments')) {
+        db.createObjectStore('experiments', { keyPath: 'id' });
+      }
+      // V1.2 isolated diagnostic & proposal registry stores (never mutate canonical graph)
+      if (!db.objectStoreNames.contains('evidenceRecords')) {
+        db.createObjectStore('evidenceRecords', { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains('learnerCompetencies')) {
+        db.createObjectStore('learnerCompetencies', { keyPath: 'competencyId' });
+      }
+      if (!db.objectStoreNames.contains('diagnosticHypotheses')) {
+        db.createObjectStore('diagnosticHypotheses', { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains('interventionHistory')) {
+        db.createObjectStore('interventionHistory', { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains('graphProposals')) {
+        db.createObjectStore('graphProposals', { keyPath: 'id' });
       }
     };
 
@@ -159,16 +208,37 @@ export async function loadInitialSnapshot(): Promise<RhetoraSnapshot> {
       questions = SEED_QUESTIONS;
     }
 
-    const [attempts, skills, lessonProgress, testSessions, summary, preferences, aiSettings] =
-      await Promise.all([
-        getAll<AttemptRecord>(db, 'attempts'),
-        getAll<SkillMasteryRecord>(db, 'skills'),
-        getAll<LessonProgressRecord>(db, 'lessonProgress'),
-        getAll<TestSessionRecord>(db, 'testSessions'),
-        getKv<SessionSummary>(db, 'summary'),
-        getKv<UserPreferences>(db, 'preferences'),
-        getKv<AISettingsPersisted>(db, 'aiSettings'),
-      ]);
+    const [
+      attempts,
+      skills,
+      lessonProgress,
+      testSessions,
+      summary,
+      preferences,
+      aiSettings,
+      intelligenceConfig,
+      experiments,
+      evidenceRecords,
+      learnerCompetencies,
+      diagnosticHypotheses,
+      interventionHistory,
+      graphProposals,
+    ] = await Promise.all([
+      getAll<AttemptRecord>(db, 'attempts'),
+      getAll<SkillMasteryRecord>(db, 'skills'),
+      getAll<LessonProgressRecord>(db, 'lessonProgress'),
+      getAll<TestSessionRecord>(db, 'testSessions'),
+      getKv<SessionSummary>(db, 'summary'),
+      getKv<UserPreferences>(db, 'preferences'),
+      getKv<AISettingsPersisted>(db, 'aiSettings'),
+      getKv<IntelligenceConfig>(db, 'intelligenceConfig'),
+      getAll<ExperimentRecord>(db, 'experiments'),
+      getAll<EvidenceRecord>(db, 'evidenceRecords'),
+      getAll<LearnerCompetencyState>(db, 'learnerCompetencies'),
+      getAll<DiagnosticHypothesis>(db, 'diagnosticHypotheses'),
+      getAll<InterventionRecord>(db, 'interventionHistory'),
+      getAll<GraphProposal>(db, 'graphProposals'),
+    ]);
 
     db.close();
 
@@ -182,6 +252,13 @@ export async function loadInitialSnapshot(): Promise<RhetoraSnapshot> {
       summary: summary ?? DEFAULT_SUMMARY,
       preferences: preferences ?? DEFAULT_PREFERENCES,
       aiSettings: aiSettings ?? DEFAULT_AI_SETTINGS,
+      intelligenceConfig: intelligenceConfig ?? DEFAULT_INTELLIGENCE_CONFIG,
+      experiments: experiments.sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      evidenceRecords: evidenceRecords.sort((a, b) => a.recordedAt.localeCompare(b.recordedAt)),
+      learnerCompetencies,
+      diagnosticHypotheses,
+      interventionHistory: interventionHistory.sort((a, b) => b.startedAt.localeCompare(a.startedAt)),
+      graphProposals: graphProposals.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
     };
   } catch {
     return {
@@ -194,6 +271,13 @@ export async function loadInitialSnapshot(): Promise<RhetoraSnapshot> {
       summary: DEFAULT_SUMMARY,
       preferences: DEFAULT_PREFERENCES,
       aiSettings: DEFAULT_AI_SETTINGS,
+      intelligenceConfig: DEFAULT_INTELLIGENCE_CONFIG,
+      experiments: [],
+      evidenceRecords: [],
+      learnerCompetencies: [],
+      diagnosticHypotheses: [],
+      interventionHistory: [],
+      graphProposals: [],
     };
   }
 }
@@ -260,17 +344,103 @@ export async function persistAISettings(settings: AISettingsPersisted): Promise<
   db.close();
 }
 
+export async function persistIntelligenceConfig(config: IntelligenceConfig): Promise<void> {
+  const db = await openDb();
+  await putKv(db, 'intelligenceConfig', config);
+  db.close();
+}
+
+export async function persistExperimentRecord(record: ExperimentRecord): Promise<void> {
+  const db = await openDb();
+  await putItem(db, 'experiments', record);
+  db.close();
+}
+
+export async function deleteExperimentRecord(id: string): Promise<void> {
+  const db = await openDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction('experiments', 'readwrite');
+    tx.objectStore('experiments').delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+  db.close();
+}
+
+export async function persistEvidenceAndDiagnostic(
+  evidence: EvidenceRecord | null,
+  graph: LearnerDiagnosticGraph
+): Promise<void> {
+  const db = await openDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(
+      ['evidenceRecords', 'learnerCompetencies', 'diagnosticHypotheses', 'interventionHistory'],
+      'readwrite'
+    );
+    if (evidence) {
+      tx.objectStore('evidenceRecords').put(evidence);
+    }
+    const compStore = tx.objectStore('learnerCompetencies');
+    for (const state of Object.values(graph.competencyStates)) {
+      compStore.put(state);
+    }
+    const hypStore = tx.objectStore('diagnosticHypotheses');
+    hypStore.clear();
+    for (const h of graph.hypotheses) {
+      hypStore.put(h);
+    }
+    const intStore = tx.objectStore('interventionHistory');
+    for (const item of graph.interventions) {
+      intStore.put(item);
+    }
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+  db.close();
+}
+
+export async function persistGraphProposal(proposal: GraphProposal): Promise<void> {
+  const db = await openDb();
+  await putItem(db, 'graphProposals', proposal);
+  db.close();
+}
+
+export async function deleteGraphProposal(id: string): Promise<void> {
+  const db = await openDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction('graphProposals', 'readwrite');
+    tx.objectStore('graphProposals').delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+  db.close();
+}
+
 export async function resetUserProgress(): Promise<void> {
   const db = await openDb();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(
-      ['attempts', 'skills', 'lessonProgress', 'testSessions', 'kv'],
+      [
+        'attempts',
+        'skills',
+        'lessonProgress',
+        'testSessions',
+        'kv',
+        'evidenceRecords',
+        'learnerCompetencies',
+        'diagnosticHypotheses',
+        'interventionHistory',
+      ],
       'readwrite'
     );
     tx.objectStore('attempts').clear();
     tx.objectStore('skills').clear();
     tx.objectStore('lessonProgress').clear();
     tx.objectStore('testSessions').clear();
+    tx.objectStore('evidenceRecords').clear();
+    tx.objectStore('learnerCompetencies').clear();
+    tx.objectStore('diagnosticHypotheses').clear();
+    tx.objectStore('interventionHistory').clear();
     tx.objectStore('kv').delete('summary');
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);

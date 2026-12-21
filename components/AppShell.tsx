@@ -9,6 +9,7 @@ import {
   Clock,
   Compass,
   Flame,
+  FlaskConical,
   Home,
   Menu,
   Moon,
@@ -115,6 +116,23 @@ export function AppShell({
               {renderNavLinks()}
             </div>
 
+            <div className="border-t border-[var(--border)] pt-5">
+              <p className="px-3 mb-2 text-xs font-medium text-[var(--ink-muted)]">
+                Eksperimental · V1.2
+              </p>
+              <Link
+                href="/lab"
+                className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
+                  pathname === '/lab' || pathname.startsWith('/lab/')
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'text-[var(--ink-secondary)] hover:bg-[var(--surface-muted)] hover:text-[var(--ink)]'
+                }`}
+              >
+                <FlaskConical className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Intelligence Lab</span>
+              </Link>
+            </div>
+
             <div className="border-t border-[var(--border)] pt-5 px-3">
               <div className="flex items-center gap-2 text-xs font-medium text-[var(--writing)] mb-1">
                 <PenLine className="w-3.5 h-3.5" aria-hidden="true" />
@@ -198,6 +216,20 @@ export function AppShell({
               </button>
             </div>
             {renderNavLinks(() => setDrawerOpen(false))}
+            <div className="border-t border-[var(--border)] pt-4">
+              <Link
+                href="/lab"
+                onClick={() => setDrawerOpen(false)}
+                className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
+                  pathname === '/lab'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'text-[var(--ink-secondary)] hover:bg-[var(--surface-muted)]'
+                }`}
+              >
+                <FlaskConical className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Intelligence Lab (V1.1)</span>
+              </Link>
+            </div>
             <div className="mt-auto border-t border-[var(--border)] pt-4 px-2 text-xs text-[var(--ink-muted)]">
               <span className="font-medium text-[var(--writing)]">Writing Path</span> · Terjadwal pada fase mendatang.
             </div>

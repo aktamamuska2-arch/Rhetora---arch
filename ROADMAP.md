@@ -187,13 +187,51 @@ Setiap soal harus memiliki: ID unik, ID passage, ID keterampilan, tipe soal, tin
 
 ---
 
-## 9. Ringkasan Status Pengembangan
+## 9. Experimental Intelligence Layer *(Rhetora V1.1 — Subsistem Eksperimental)*
+
+Lapisan tambahan ini memperluas Rhetora tanpa mengubah kurikulum 32 Reading chapter, rencana 16 Writing chapter, maupun fondasi Fase 1. Ketiga kapabilitas kecerdasan tetap **independen secara arsitektural**—jalur belajar Reading dan Generative AI tetap berjalan penuh walau layanan Decision atau Embedding dimatikan atau tidak tersedia.
+
+### 1. Generative Intelligence
+- **Model awal:** Gemini (`gemini-helium`), OpenAI, Anthropic, Custom OpenAI-compatible.
+- **Tanggung jawab:** Membuat passage akademik, menghasilkan soal IELTS-style Reading, menyusun penjelasan dan umpan balik instruksional, serta mendukung evaluasi esai Writing di fase mendatang.
+
+### 2. Decision Intelligence *(Preview / Eksperimental)*
+- **Model awal:** `gemini-decision-2` melalui **Decisions API** (`ai.decisions.create`, `apiVersion: 'v1beta'`).
+- **Tanggung jawab:** Klasifikasi keterampilan terstruktur (`choice`), evaluasi dukungan jawaban (`noul`), skrining ambiguitas, keselarasan tingkat kesulitan (`score`), eksperimen rubrik Writing 4 kriteria, klasifikasi pola kesalahan adaptif, serta prioritisasi kualitas konten.
+- **Batas peran:** Menghasilkan distribusi probabilitas dan `confidence` dengan 0 token output; tidak menggantikan pengecekan benar/salah deterministik maupun penjelasan teks bebas.
+
+### 3. Semantic Intelligence *(GA / Eksperimental)*
+- **Model awal:** `gemini-embedding-2` (`ai.models.embedContent`, dimensi `768` / `1536` / `3072`).
+- **Tanggung jawab:** Pencarian semantik bank soal, pemetaan kesalahan → latihan adaptif, penemuan materi lintas kemiripan, skrining duplikasi passage, dan retrieval konteks kurikulum (*lightweight RAG*) untuk umpan balik instruksional.
+- **Penyimpanan awal:** `IndexedDBVectorStore` lokal-pertama dengan validasi dimensi/model ketat dan strategi `reindex()` eksplisit.
+
+### Eksperimen & Dokumentasi Terkait
+- `/docs/EXPERIMENTAL_INTELLIGENCE_LAYER.md` — Arsitektur & batas keamanan subsistem V1.1.
+- `/docs/DECISION_MODEL_EVALUATION.md` — Benchmark kualitas soal, kalibrasi, & protokol Decision 2.
+- `/docs/SEMANTIC_RETRIEVAL_EVALUATION.md` — Benchmark retrieval, hybrid RRF, & perbandingan dimensi.
+- `/docs/INTELLIGENCE_LAB.md` — Dokumentasi ruang eksperimen `/lab`.
+
+---
+
+## 10. Ringkasan Status Pengembangan
 
 | Fase | Nama | Status | Ringkasan |
 |---|---|---|---|
-| **Fase 1** | Foundation & Reading MVP | **Diimplementasikan** | App shell, 8 chapter Stage I (4 tipe pelajaran), 8 tipe latihan interaktif, 16 passage asli lintas 8 domain dengan bank soal tervalidasi, IndexedDB persistence, Gemini + adapter multi-provider, generator & quality gate, Practice Hub, Mistake Review, Timed Test 3 passage, Analitik |
+| **Fase 1 (V1.0)** | Foundation & Reading MVP | **Diimplementasikan** | App shell (dark-mode default), 8 chapter Stage I (4 tipe pelajaran), 8 tipe latihan interaktif, 16 passage asli lintas 8 domain dengan 160 soal tervalidasi, IndexedDB persistence, Gemini + adapter multi-provider, generator & quality gate, Practice Hub, Mistake Review, Timed Test 3 passage, Analitik |
+| **V1.1** | Experimental Intelligence Layer | **Diimplementasikan (Eksperimental)** | Upgrade `@google/genai@3.12.0`, adapter terpisah `gemini-decision-2` (`v1beta`) & `gemini-embedding-2`, `IndexedDBVectorStore` v2, pencarian semantik opsional di Bank Soal, skrining duplikasi & Decision QA opsional di Generator, Rhetora Intelligence Lab (`/lab`), serta dataset benchmark nyata |
+| **V1.2** | Hybrid Intelligence & Governed Competency Graph | **Fondasi Diimplementasikan** | **Fondasi:** Pemisahan Canonical Competency Graph (v1.0.0, *immutable*), Learner Diagnostic Graph, dan Graph Proposal Registry (8 aturan tata kelola), rekonsiliasi bukti multi-sinyal, orkestrator deterministik terbatas, IndexedDB v3, dan tab inspeksi di `/lab`. **Prioritas aktif:** validasi & diagnostik Reading Stage I berbasis graph. **Ekstensi jangka pendek:** diagnostik LLM berbasis bukti untuk Writing rubrik eksperimental & pemilihan intervensi adaptif otomatis. **Kapabilitas lanjutan masa depan:** alur promosi proposal admin lintas pengguna & kalibrasi band Writing tervalidasi manusia |
 | **Fase 2** | Stage II — Interpretation & Argument | Direncanakan | Ch 09–16, Yes/No/NG, Matching Information/Features, evaluasi semantik open-ended |
 | **Fase 3** | Stage III — Critical Academic Literacy | Direncanakan | Ch 17–24, Quantitative Reading (grafik/tabel), Research Literacy |
 | **Fase 4** | Stage IV — Synthesis & Mastery | Direncanakan | Ch 25–32, Comparative Reading, simulasi penuh teradaptasi |
 | **Fase 5** | Writing Curriculum (W01–W16) | Direncanakan | Task 1 & Task 2 dengan penilai rubrik IELTS berbasis bukti |
 | **Fase 6** | Akun & Sinkronisasi Cloud | Direncanakan | Autentikasi opsional & sinkronisasi lintas perangkat |
+
+---
+
+## 11. Riwayat Perubahan Roadmap
+
+| Tanggal | Versi | Ringkasan Perubahan |
+|---|---|---|
+| 2026-12-21 | V1.0 | Penetapan roadmap kanonikal 48 chapter (32 Reading + 16 Writing) dan penyelesaian implementasi Fase 1 (Stage I Reading MVP). |
+| 2026-12-21 | V1.1 | Penambahan **Experimental Intelligence Layer** secara inkremental: pemisahan Generative, Decision (`gemini-decision-2`), dan Semantic (`gemini-embedding-2`), `VectorStore` lokal, serta **Rhetora Intelligence Lab** (`/lab`) tanpa mengubah kurikulum maupun alur belajar inti. |
+| 2026-12-21 | V1.2 | Penetapan arsitektur **Hybrid Intelligence System** & **Governed Competency Graph**: pemisahan Canonical Graph (berversi, *immutable*), Learner Diagnostic Graph, Graph Proposal Registry bertata kelola, rekonsiliasi bukti jujur, orkestrator deterministik terbatas, dan IndexedDB v3. Kurikulum 48 chapter dipertahankan penuh. |

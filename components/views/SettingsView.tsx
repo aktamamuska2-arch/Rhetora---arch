@@ -1,10 +1,12 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Loader2, ShieldCheck, Trash2, XCircle } from 'lucide-react';
+import Link from 'next/link';
+import { ArrowRight, CheckCircle2, FlaskConical, Loader2, ShieldCheck, Trash2, XCircle } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useRhetora } from '@/components/AppContext';
 import type { AIProviderId, AIRoleId } from '@/lib/rhetora/types';
+import type { EmbeddingDimension } from '@/lib/intelligence/types';
 
 const ROLE_LABELS: Record<AIRoleId, { title: string; desc: string }> = {
   question_generator: {
@@ -59,6 +61,8 @@ export function SettingsView() {
     setSessionCredential,
     preferences,
     updatePreferences,
+    intelligenceConfig,
+    updateIntelligenceConfig,
     resetProgress,
   } = useRhetora();
 
@@ -66,6 +70,10 @@ export function SettingsView() {
   const [testingProvider, setTestingProvider] = useState<AIProviderId | null>(null);
   const [testResults, setTestResults] = useState<
     Record<string, { ok: boolean; message: string }>
+  >({});
+  const [probingIntel, setProbingIntel] = useState<'decision' | 'embedding' | null>(null);
+  const [intelResults, setIntelResults] = useState<
+    Partial<Record<'decision' | 'embedding', { ok: boolean; message: string }>>
   >({});
   const [confirmReset, setConfirmReset] = useState(false);
 
@@ -144,6 +152,54 @@ export function SettingsView() {
       }));
     } finally {
       setTestingProvider(null);
+    }
+  };
+
+  const runIntelligenceProbe = async (service: 'decision' | 'embedding') => {
+    setProbingIntel(service);
+    setIntelResults((prev) => {
+      const next = { ...prev };
+      delete next[service];
+      return next;
+    });
+    try {
+      const endpoint =
+        service === 'decision' ? '/api/intelligence/decision' : '/api/intelligence/embed';
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'health' }),
+      });
+      const data = (await res.json()) as {
+        available?: boolean;
+        model?: string;
+        apiVersion?: string;
+        dimensions?: number;
+        latencyMs?: number;
+        message?: string;
+      };
+      const ok = Boolean(res.ok && data.available);
+      setIntelResults((prev) => ({
+        ...prev,
+        [service]: ok
+          ? {
+              ok: true,
+              message: `${data.model} (${data.apiVersion})${
+                data.dimensions ? ` · ${data.dimensions} dim` : ''
+              } siap (${data.latencyMs ?? 0} ms).`,
+            }
+          : {
+              ok: false,
+              message: data.message || `Layanan ${service} belum tersedia di lingkungan server.`,
+            },
+      }));
+    } catch {
+      setIntelResults((prev) => ({
+        ...prev,
+        [service]: { ok: false, message: 'Gagal menghubungi endpoint diagnostik intelijen.' },
+      }));
+    } finally {
+      setProbingIntel(null);
     }
   };
 
@@ -329,6 +385,203 @@ export function SettingsView() {
               </div>
             );
           })}
+        </div>
+      </section>
+
+      {/* Experimental Intelligence Layer (V1.1) */}
+      <section className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-6 flex flex-col gap-5">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-[var(--border)] pb-4">
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center gap-2">
+              <FlaskConical className="w-4 h-4 text-[var(--accent)]" aria-hidden="true" />
+              <h2 className="font-display text-xl font-semibold text-[var(--ink)]">
+                Experimental Intelligence Layer (V1.1)
+              </h2>
+            </div>
+            <p className="text-xs text-[var(--ink-secondary)] max-w-2xl leading-relaxed">
+              Kontrol opsional untuk Gemini Decision 2 (Preview) dan Gemini Embedding 2 (GA).
+              Mematikan fitur ini tidak memengaruhi jalannya Reading MVP, kuis, maupun analitik dasar.
+            </p>
+          </div>
+          <Link
+            href="/lab"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)] hover:underline whitespace-nowrap shrink-0"
+          >
+            <span>Buka Intelligence Lab</span>
+            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* Decision 2 */}
+          <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/40 p-4 flex flex-col justify-between gap-4">
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-semibold text-[var(--ink)]">Gemini Decision 2</p>
+                  <p className="text-[11px] font-mono-num text-[var(--ink-muted)]">
+                    gemini-decision-2 · v1beta · Preview
+                  </p>
+                </div>
+                <label className="inline-flex items-center gap-2 text-xs text-[var(--ink)] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={intelligenceConfig.decisionEnabled}
+                    onChange={(e) =>
+                      void updateIntelligenceConfig({ decisionEnabled: e.target.checked })
+                    }
+                    className="accent-[var(--accent)] w-4 h-4"
+                  />
+                  <span>Aktif</span>
+                </label>
+              </div>
+              <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
+                Lapisan evaluasi probabilitas (noul, choice, score) opsional untuk audit soal, klasifikasi kesalahan, dan eksperimen rubrik.
+              </p>
+            </div>
+
+            <div className="flex flex-col gap-2 pt-2 border-t border-[var(--border)]">
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  disabled={probingIntel === 'decision'}
+                  onClick={() => void runIntelligenceProbe('decision')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)] text-xs font-medium text-[var(--ink)] disabled:opacity-50"
+                >
+                  {probingIntel === 'decision' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Uji Decision 2</span>
+                </button>
+                {intelResults.decision && (
+                  <span
+                    className={`inline-flex items-center gap-1 text-xs ${
+                      intelResults.decision.ok
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : 'text-rose-700 dark:text-rose-400'
+                    }`}
+                  >
+                    {intelResults.decision.ok ? (
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                    ) : (
+                      <XCircle className="w-3.5 h-3.5" />
+                    )}
+                    <span>{intelResults.decision.ok ? 'Tersedia' : 'Gagal'}</span>
+                  </span>
+                )}
+              </div>
+              {intelResults.decision && (
+                <p className="text-[11px] text-[var(--ink-secondary)] leading-snug">
+                  {intelResults.decision.message}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Embedding 2 */}
+          <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/40 p-4 flex flex-col justify-between gap-4">
+            <div className="flex flex-col gap-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-semibold text-[var(--ink)]">Gemini Embedding 2</p>
+                  <p className="text-[11px] font-mono-num text-[var(--ink-muted)]">
+                    gemini-embedding-2 · v1beta · GA
+                  </p>
+                </div>
+                <label className="inline-flex items-center gap-2 text-xs text-[var(--ink)] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={intelligenceConfig.embeddingEnabled}
+                    onChange={(e) =>
+                      void updateIntelligenceConfig({ embeddingEnabled: e.target.checked })
+                    }
+                    className="accent-[var(--accent)] w-4 h-4"
+                  />
+                  <span>Aktif</span>
+                </label>
+              </div>
+              <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
+                Lapisan pencarian semantik dan deteksi kemiripan duplikasi berbasis vektor lokal IndexedDB v2.
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div className="flex flex-col gap-1">
+                  <label htmlFor="intel-dim" className="text-[11px] text-[var(--ink-muted)]">
+                    Dimensi Default
+                  </label>
+                  <select
+                    id="intel-dim"
+                    value={intelligenceConfig.embeddingDimension}
+                    onChange={(e) =>
+                      void updateIntelligenceConfig({
+                        embeddingDimension: Number(e.target.value) as EmbeddingDimension,
+                      })
+                    }
+                    className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-mono-num text-[var(--ink)]"
+                  >
+                    <option value={768}>768 (Default hemat)</option>
+                    <option value={1536}>1536 (Seimbang)</option>
+                    <option value={3072}>3072 (Maksimum)</option>
+                  </select>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label htmlFor="intel-dup" className="text-[11px] text-[var(--ink-muted)]">
+                    Ambang Peringatan Duplikat ({intelligenceConfig.duplicateWarningSimilarity.toFixed(2)})
+                  </label>
+                  <input
+                    id="intel-dup"
+                    type="range"
+                    min={0.75}
+                    max={0.95}
+                    step={0.01}
+                    value={intelligenceConfig.duplicateWarningSimilarity}
+                    onChange={(e) =>
+                      void updateIntelligenceConfig({
+                        duplicateWarningSimilarity: Number(e.target.value),
+                      })
+                    }
+                    className="accent-[var(--accent)] mt-1.5"
+                  />
+                </div>
+              </div>
+              <p className="text-[11px] text-[var(--ink-muted)]">
+                Perubahan dimensi memerlukan proses reindex ulang di halaman Intelligence Lab.
+              </p>
+            </div>
+
+            <div className="flex flex-col gap-2 pt-2 border-t border-[var(--border)]">
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  disabled={probingIntel === 'embedding'}
+                  onClick={() => void runIntelligenceProbe('embedding')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)] text-xs font-medium text-[var(--ink)] disabled:opacity-50"
+                >
+                  {probingIntel === 'embedding' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Uji Embedding 2</span>
+                </button>
+                {intelResults.embedding && (
+                  <span
+                    className={`inline-flex items-center gap-1 text-xs ${
+                      intelResults.embedding.ok
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : 'text-rose-700 dark:text-rose-400'
+                    }`}
+                  >
+                    {intelResults.embedding.ok ? (
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                    ) : (
+                      <XCircle className="w-3.5 h-3.5" />
+                    )}
+                    <span>{intelResults.embedding.ok ? 'Tersedia' : 'Gagal'}</span>
+                  </span>
+                )}
+              </div>
+              {intelResults.embedding && (
+                <p className="text-[11px] text-[var(--ink-secondary)] leading-snug">
+                  {intelResults.embedding.message}
+                </p>
+              )}
+            </div>
+          </div>
         </div>
       </section>
 
