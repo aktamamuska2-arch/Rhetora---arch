@@ -1,0 +1,1528 @@
+# RHETORA — MASTER PRODUCT ROADMAP & PHASE 1 EXECUTION DIRECTIVE
+
+You are acting as a senior product architect, educational technology engineer, AI systems engineer, UX designer, curriculum designer, and full-stack software developer.
+
+Your assignment is to establish and begin developing **Rhetora**, an AI-powered English learning and IELTS Academic training platform.
+
+This is not a request to produce a superficial prototype, a generic chatbot wrapper, or a static dashboard.
+
+You must first preserve the complete product strategy as a permanent project roadmap, and then immediately begin implementing Phase 1.
+
+Do not stop after documenting the roadmap. Documentation is the first mandatory step, not the final deliverable.
+
+---
+
+# PART A — MANDATORY WORKFLOW
+
+Follow these steps in order.
+
+## Step 0. Inspect the existing workspace
+
+Before making modifications:
+
+1. Inspect the complete existing project structure.
+2. Identify the current technology stack, entry points, components, state management, storage, and backend architecture.
+3. Identify available integrations and existing API configuration.
+4. Determine whether the project is empty, partially implemented, or already has an established architecture.
+5. Preserve existing functioning code and avoid unnecessary rewrites.
+
+Do not assume a framework or technology stack before inspecting the project.
+
+When the project already has a functioning architecture, extend it instead of rebuilding it without justification.
+
+## Step 1. Save the permanent product roadmap
+
+Create or update:
+
+`/ROADMAP.md`
+
+This file is the canonical long-term product strategy for Rhetora.
+
+It must preserve the entire vision described in this prompt, including:
+
+- Product identity and objectives.
+- Target users and proficiency levels.
+- Learning philosophy and pedagogical principles.
+- Duolingo-inspired interaction mechanisms.
+- IELTS Academic alignment.
+- Reading curriculum containing 32 chapters.
+- Future Writing curriculum containing 16 chapters.
+- Academic reading topic domains.
+- Exercise taxonomy.
+- AI provider architecture.
+- Question generation and quality assurance.
+- Adaptive learning and progress tracking.
+- Gamification.
+- Future development phases.
+- Explicit non-goals and architectural constraints.
+
+Also create:
+
+`/docs/PHASE_1_SCOPE.md`
+
+This file describes the specific scope, requirements, implementation steps, and acceptance criteria for the first development phase.
+
+Create:
+
+`/docs/ARCHITECTURE.md`
+
+Document the actual architecture being implemented, including AI provider adapters, question generation, validation, storage, learning progression, and assessment.
+
+Create:
+
+`/docs/DECISIONS.md`
+
+Record important architectural and product decisions, including the reason behind each significant decision.
+
+IMPORTANT:
+
+The roadmap is a persistent project artifact.
+
+Do not keep the entire product plan only in conversation context. Future development sessions must be able to read these files and continue from the documented decisions.
+
+Do not silently redefine the long-term product direction when working on individual phases.
+
+## Step 2. Enter Phase 1
+
+Once ROADMAP.md has been successfully created or updated, immediately begin implementing Phase 1.
+
+Do not ask the user to approve the roadmap again.
+
+Do not stop and merely describe what you intend to build.
+
+Do not return another implementation proposal instead of writing code.
+
+Actually implement the application, connect its components, populate functional learning content, and validate the result.
+
+If you encounter a technical limitation, make the best reasonable implementation decision, document the limitation, and continue with the remaining work.
+
+---
+
+# PART B — PRODUCT IDENTITY
+
+## 1. Product name
+
+**RHETORA**
+
+Tagline:
+
+**Read sharply. Write with purpose.**
+
+Product category:
+
+AI-powered English learning and IELTS Academic training environment.
+
+The name is inspired by rhetoric: the art of understanding, constructing, and communicating ideas effectively.
+
+## 2. Product philosophy
+
+Rhetora is inspired by the interactive learning experience of Duolingo, but it is not intended to copy Duolingo's branding, proprietary assets, or exact implementation.
+
+Its mission is to develop advanced English proficiency through:
+
+- Structured learning paths.
+- Rich exercise variety.
+- AI-generated practice material.
+- Adaptive difficulty.
+- Detailed assessment.
+- Evidence-based feedback.
+- Consistent knowledge reinforcement.
+- Gamified progression.
+
+Rhetora must feel approachable and engaging, but its academic content must remain intellectually demanding.
+
+The application must not feel like a collection of generic AI-generated quizzes.
+
+It must behave like a coherent learning system.
+
+## 3. Target proficiency
+
+Rhetora is designed for learners who want to begin at upper-intermediate English proficiency and progress toward advanced academic literacy.
+
+Primary starting range: B2 and B2+.
+
+Primary target: C1.
+
+Optional advanced challenge: C2-level reading complexity.
+
+These are internal learning targets. Do not represent automatically generated scores as official CEFR certifications.
+
+The initial product follows IELTS Academic, especially its Reading and Writing components.
+
+The platform should also develop transferable academic English skills beyond test-taking strategies.
+
+---
+
+# PART C — LONG-TERM PRODUCT ROADMAP
+
+Document the following roadmap in ROADMAP.md.
+
+The complete planned curriculum contains:
+
+- 32 Reading chapters.
+- 16 Writing chapters.
+- 48 chapters in the eventual complete learning system.
+- Eight major academic content domains.
+- Adaptive exercise generation and assessment.
+
+Reading is the first implementation priority.
+
+Writing must remain part of the long-term product strategy, but its complete learning system will be implemented in a later phase.
+
+## 1. Reading Curriculum — 32 Chapters
+
+Organize the Reading curriculum into four progression stages.
+
+### STAGE I — Precision & Comprehension
+
+Target: B2+
+
+Objective: establish precise comprehension of complex academic passages.
+
+Chapter 01 — Anatomy of Academic Texts
+- Academic text structures.
+- Topic sentences.
+- Supporting details.
+- Paragraph organization.
+- Introduction, development, and conclusion.
+
+Chapter 02 — Main Ideas & Supporting Details
+- Main idea identification.
+- Supporting evidence.
+- Relevant versus irrelevant details.
+- Examples and elaboration.
+- Central arguments.
+
+Chapter 03 — Strategic Reading
+- Skimming.
+- Scanning.
+- Locating specific information.
+- Reading efficiency.
+- Strategic time management.
+
+Chapter 04 — Cohesion & Reference
+- Reference words.
+- Pronouns.
+- Lexical chains.
+- Transitional expressions.
+- Cohesion and coherence.
+
+Chapter 05 — Academic Vocabulary
+- Word families.
+- Collocations.
+- Morphology.
+- Polysemy.
+- Contextual vocabulary interpretation.
+- Academic word usage.
+
+Chapter 06 — Paraphrasing Intelligence
+- Synonym recognition.
+- Lexical substitution.
+- Sentence equivalence.
+- Semantic preservation.
+- Paraphrase detection.
+
+Chapter 07 — Complex Sentence Decoding
+- Independent and dependent clauses.
+- Subordination.
+- Embedded structures.
+- Nominalisation.
+- Complex grammatical constructions.
+
+Chapter 08 — Facts, Claims & Evidence
+- Factual statements.
+- Interpretations.
+- Opinions.
+- Evidence.
+- Claims and supporting information.
+
+### STAGE II — Interpretation & Argument
+
+Target: B2+ to C1.
+
+Objective: understand meaning beyond literal information.
+
+Chapter 09 — Inference & Implication
+- Logical inference.
+- Implied meanings.
+- Unstated information.
+- Contextual interpretation.
+
+Chapter 10 — Author's Purpose
+- Rhetorical intention.
+- Informative versus argumentative writing.
+- Explanatory structure.
+- Purpose identification.
+
+Chapter 11 — Tone, Attitude & Stance
+- Author attitude.
+- Evaluative language.
+- Hedging.
+- Modality.
+- Degrees of certainty.
+- Stance identification.
+
+Chapter 12 — Argument Architecture
+- Claims.
+- Premises.
+- Supporting evidence.
+- Conclusions.
+- Argument structures.
+
+Chapter 13 — Logical Relationships
+- Cause and effect.
+- Contrast.
+- Concession.
+- Qualification.
+- Logical progression.
+
+Chapter 14 — Paragraph Functions
+- Paragraph roles.
+- Matching headings.
+- Structural relationships.
+- Paragraph organization.
+
+Chapter 15 — Information Verification
+- True / False / Not Given.
+- Yes / No / Not Given.
+- Contradiction.
+- Explicit support.
+- Insufficient information.
+
+Chapter 16 — Information Integration
+- Connecting information across paragraphs.
+- Combining related evidence.
+- Locating distributed information.
+- Cross-paragraph comprehension.
+
+### STAGE III — Critical Academic Literacy
+
+Target: C1.
+
+Objective: develop critical reading and analytical reasoning.
+
+Chapter 17 — Evaluating Evidence
+- Reliability.
+- Relevance.
+- Strength of evidence.
+- Source credibility.
+- Research limitations.
+
+Chapter 18 — Hidden Assumptions
+- Presuppositions.
+- Implicit premises.
+- Assumption identification.
+- Logical dependencies.
+
+Chapter 19 — Bias & Framing
+- Cognitive bias.
+- Framing.
+- Loaded language.
+- Perspective.
+- Selective presentation.
+
+Chapter 20 — Counterarguments
+- Rebuttals.
+- Opposing perspectives.
+- Argument limitations.
+- Concessions.
+- Counterargument evaluation.
+
+Chapter 21 — Abstract & Dense Prose
+- Abstract concepts.
+- Academic density.
+- Nominalisation.
+- Complex semantic relationships.
+
+Chapter 22 — Research Literacy
+- Research methodology.
+- Variables.
+- Findings.
+- Limitations.
+- Interpretation of research claims.
+
+Chapter 23 — Quantitative Reading
+- Graphs.
+- Charts.
+- Tables.
+- Diagrams.
+- Numerical interpretation.
+- Data comparison.
+
+Chapter 24 — Statistical Reasoning
+- Correlation versus causation.
+- Uncertainty.
+- Probability language.
+- Statistical claims.
+- Risk interpretation.
+
+### STAGE IV — Synthesis & Mastery
+
+Target: C1 with advanced C2-oriented challenges.
+
+Objective: integrate complex academic reading competencies.
+
+Chapter 25 — Synthesising Perspectives
+- Combining different arguments.
+- Identifying shared themes.
+- Reconciling conflicting information.
+
+Chapter 26 — Comparative Reading
+- Source comparison.
+- Contrasting viewpoints.
+- Comparative argument analysis.
+
+Chapter 27 — Semantic Precision
+- Nuance.
+- Connotation.
+- Register.
+- Subtle semantic distinctions.
+
+Chapter 28 — Interdisciplinary Reading
+- Reading unfamiliar disciplines.
+- Understanding specialized terminology through context.
+- Transferring reading strategies across domains.
+
+Chapter 29 — Rhetorical Complexity
+- Layered arguments.
+- Ambiguity.
+- Irony.
+- Rhetorical strategies.
+- Complex author intentions.
+
+Chapter 30 — Integrated IELTS Challenges
+- Combining official IELTS question types.
+- Multi-skill reading assessments.
+
+Chapter 31 — Timed Academic Reading
+- Time management.
+- Passage prioritization.
+- Sustained concentration.
+- Examination strategies.
+
+Chapter 32 — Reading Mastery Assessment
+- Comprehensive assessment.
+- Competency diagnosis.
+- Weakness identification.
+- Remediation recommendations.
+
+Each chapter must have explicit learning objectives, prerequisite relationships, skill identifiers, and completion criteria.
+
+Do not simply display chapter names. The long-term roadmap must preserve what each chapter is supposed to teach.
+
+## 2. Future Writing Curriculum — 16 Chapters
+
+Writing will be a separate but connected learning path.
+
+### Writing Task 1
+
+W01 — Understanding Visual Data.
+
+W02 — Selecting Key Features.
+
+W03 — Trends and Comparisons.
+
+W04 — Processes and Diagrams.
+
+W05 — Maps and Spatial Changes.
+
+W06 — Grouping and Paragraphing.
+
+W07 — Data Language and Grammar.
+
+W08 — Timed Task 1 Practice.
+
+### Writing Task 2
+
+W09 — Understanding Essay Prompts.
+
+W10 — Thesis and Position.
+
+W11 — Paragraph Development.
+
+W12 — Argument and Evidence.
+
+W13 — Counterarguments and Nuance.
+
+W14 — Coherence and Cohesion.
+
+W15 — Lexical Resource and Grammar.
+
+W16 — Timed Essay and Revision.
+
+Writing must eventually use the four official IELTS assessment criteria:
+
+1. Task Achievement / Task Response.
+2. Coherence and Cohesion.
+3. Lexical Resource.
+4. Grammatical Range and Accuracy.
+
+The AI evaluator must explain why a particular band estimate was assigned and identify textual evidence supporting its assessment.
+
+Do not implement the complete Writing learning path during Phase 1.
+
+---
+
+# PART D — ACADEMIC CONTENT DOMAINS
+
+Reading exercises must cover a broad range of subjects.
+
+Do not concentrate excessively on technology or computer science.
+
+Use eight major content domains:
+
+01. Natural Sciences & Research
+- Biology.
+- Neuroscience.
+- Astronomy.
+- Physics.
+- Scientific discoveries.
+- Research methodology.
+
+02. Technology & Digital Society
+- Artificial intelligence.
+- Automation.
+- Cybersecurity.
+- Digital communication.
+- Technological innovation.
+
+03. Environment & Sustainability
+- Climate change.
+- Biodiversity.
+- Conservation.
+- Natural resources.
+- Environmental policy.
+
+04. Economics, Industry & Work
+- Globalisation.
+- Manufacturing.
+- Labour markets.
+- Productivity.
+- Trade.
+- Economic development.
+
+05. Psychology & Education
+- Cognition.
+- Memory.
+- Human behaviour.
+- Learning sciences.
+- Human development.
+- Educational systems.
+
+06. History, Culture & Language
+- Anthropology.
+- Cultural evolution.
+- Linguistics.
+- Historical interpretation.
+- Social traditions.
+
+07. Cities & Engineering
+- Urban planning.
+- Transport systems.
+- Architecture.
+- Infrastructure.
+- Industrial design.
+
+08. Society, Media & Institutions
+- Public policy.
+- Journalism.
+- Governance.
+- Arts.
+- Social change.
+- Communication.
+
+Each domain should eventually contain approximately 6–8 subtopics.
+
+The system must vary topics, text structures, vocabulary, rhetorical approaches, and difficulty.
+
+A learner should not become good at reading only one familiar subject.
+
+The objective is transferable reading proficiency.
+
+---
+
+# PART E — LEARNING EXPERIENCE
+
+## 1. Learning Path
+
+Rhetora must use a structured learning path inspired by Duolingo's Path system.
+
+The information hierarchy should be:
+
+Learning Path → Stage → Chapter → Lesson → Exercise.
+
+However, it must also allow users to explore available exercises independently.
+
+Use a hybrid progression model:
+
+- A primary recommended learning path.
+- Freely accessible exercises when appropriate.
+- Visible chapter progress.
+- Prerequisite relationships.
+- Mastery challenges.
+- A separate Practice Hub for targeted reinforcement.
+
+The user must understand where they are, what they have mastered, and what they can do next.
+
+## 2. Four lesson types per chapter
+
+Each chapter should eventually contain four lesson categories.
+
+### 01. Discover
+
+Introduce the relevant skill through:
+
+- Short explanations.
+- Examples.
+- Annotated academic passages.
+- Demonstrations.
+- Basic recognition exercises.
+
+### 02. Guided Practice
+
+Provide focused exercises with:
+
+- Immediate feedback.
+- Hints.
+- Explanations.
+- Evidence from the passage.
+- Gradually increasing difficulty.
+
+### 03. Mixed Drills
+
+Combine several previously introduced skills.
+
+The purpose is to prevent users from simply memorizing a predictable exercise pattern.
+
+### 04. Mastery Challenge
+
+Provide more difficult exercises with:
+
+- Fewer hints.
+- New contexts.
+- Higher reading complexity.
+- Optional time constraints.
+- Competency-based evaluation.
+
+Target duration: approximately 5–10 minutes per lesson.
+
+Target exercise count: approximately 6–10 interactions per lesson.
+
+These are design targets, not rigid limits.
+
+## 3. Exercise variety
+
+Exercise generation must be built around an extensible exercise registry.
+
+The long-term exercise taxonomy must support:
+
+IELTS-oriented exercise types:
+
+- Multiple Choice.
+- True / False / Not Given.
+- Yes / No / Not Given.
+- Matching Headings.
+- Matching Information.
+- Matching Features.
+- Matching Sentence Endings.
+- Sentence Completion.
+- Summary Completion.
+- Note Completion.
+- Table Completion.
+- Flow-chart Completion.
+- Diagram Labelling.
+- Short Answer Questions.
+
+Additional academic literacy exercises:
+
+- Main Idea Identification.
+- Evidence Selection.
+- Inference Analysis.
+- Author's Stance.
+- Vocabulary in Context.
+- Paraphrase Recognition.
+- Argument Mapping.
+- Paragraph Sequencing.
+- Critical Interpretation.
+- Cross-paragraph Synthesis.
+- Open-ended Explanation.
+
+Each exercise type must have a defined data structure, rendering component, answer validation function, feedback mechanism, and scoring method.
+
+Do not implement every type as a generic multiple-choice component.
+
+For example:
+
+- Matching exercises need an appropriate matching interaction.
+- Completion exercises need structured text input.
+- Evidence selection exercises must allow users to identify relevant passage evidence.
+- Open responses need semantic evaluation rather than exact string matching.
+
+The application should support different interaction patterns through reusable exercise components.
+
+---
+
+# PART F — AI ARCHITECTURE
+
+This is one of Rhetora's most important systems.
+
+Rhetora must use a provider-agnostic architecture.
+
+## 1. AI Provider Support
+
+The primary provider is Google Gemini, accessed through Google AI Studio-compatible API configuration.
+
+Additionally, support:
+
+- OpenAI API.
+- Anthropic API.
+- Custom OpenAI-compatible endpoints.
+
+Do not make the entire application dependent on one provider.
+
+Do not assume Anthropic's native API uses the same request format as OpenAI.
+
+Create separate adapters with a unified internal interface.
+
+Conceptual architecture:
+
+Application
+→ Learning Orchestrator
+→ AI Model Gateway
+→ Provider Adapter
+→ External AI Provider.
+
+The internal gateway must handle:
+
+- Provider selection.
+- Model selection.
+- Request normalization.
+- Structured output.
+- Error normalization.
+- Timeouts.
+- Rate limits.
+- Retries.
+- Usage reporting.
+- Provider health checks.
+
+## 2. Model Routing
+
+The user should be able to configure different models for different tasks.
+
+Initial roles:
+
+A. Question Generator
+- Primarily Gemini.
+- Produces reading passages and exercise sets.
+
+B. Question Validator
+- Can use Gemini or another independent provider.
+- Reviews generated content.
+
+C. Writing Examiner
+- Reserved for a future Writing phase.
+- Evaluates essays using IELTS rubrics.
+
+D. Learning Assistant
+- Explains concepts and provides contextual feedback.
+
+Do not hardcode these roles to particular providers.
+
+The user should be able to change the provider and model for each role.
+
+## 3. Provider Settings
+
+Create an extensible Provider Settings interface.
+
+It should eventually support:
+
+- Provider selection.
+- Model ID.
+- API key configuration.
+- Custom base URL for OpenAI-compatible endpoints.
+- Connection testing.
+- Enable/disable provider.
+- Default provider.
+- Task-specific model routing.
+
+Security requirements:
+
+- Never embed secret API keys in frontend bundles.
+- Never commit API keys to source control.
+- Never log plaintext API keys.
+- Use backend-side requests or an appropriate secure server-side proxy.
+- Never store plaintext API keys in localStorage or IndexedDB.
+- Use server-side secret storage or encrypted persistence when supported.
+- If secure persistence is not available, use temporary session-only credentials and require re-entry rather than falsely claiming secrets are securely stored.
+- Validate custom endpoints and use HTTPS for remote endpoints.
+
+The primary Gemini integration must be functional.
+
+Other provider adapters should be implemented where feasible, with clear status information when configuration is incomplete.
+
+Never claim an integration works if it has not been tested.
+
+---
+
+# PART G — QUESTION GENERATION AND QUALITY ASSURANCE
+
+Rhetora must generate a large amount of high-quality practice material.
+
+However, generation volume must never replace content quality.
+
+## 1. Question Generation Pipeline
+
+Implement this pipeline:
+
+Curriculum Specification
+→ Content Generation
+→ Structured Output
+→ Deterministic Validation
+→ Independent AI Quality Review
+→ Quality Gate
+→ Approved Question Bank
+→ Exercise Delivery.
+
+The generation model must receive explicit specifications:
+
+- Chapter.
+- Learning objective.
+- Skill identifier.
+- CEFR target.
+- Difficulty.
+- Academic domain.
+- Passage requirements.
+- Question type.
+- Expected answer format.
+- Explanation requirements.
+
+## 2. Passage quality
+
+Generated passages must:
+
+- Use natural academic English.
+- Have coherent paragraph structure.
+- Contain authentic-looking academic reasoning.
+- Use appropriately advanced vocabulary.
+- Provide enough evidence to answer the associated questions.
+- Avoid unnecessary repetition.
+- Avoid fabricated citations or fake source attribution.
+- Avoid copying copyrighted IELTS passages or official commercial question banks.
+
+Clearly distinguish AI-generated practice material from authentic official IELTS examination material.
+
+## 3. Question quality validation
+
+Every Reading question must be answerable using the associated passage and its permitted interpretation.
+
+Every question must contain:
+
+- A unique ID.
+- Passage ID.
+- Skill ID.
+- Question type.
+- Difficulty.
+- Target CEFR level.
+- Question text.
+- Answer key.
+- Explanation.
+- Evidence reference.
+- Distractor rationale where appropriate.
+
+For passage-based questions, include paragraph references and exact supporting evidence.
+
+For True / False / Not Given:
+
+- True requires explicit support.
+- False requires contradiction.
+- Not Given means the passage does not establish either position.
+
+Do not confuse False with information that is simply absent.
+
+For multiple-choice questions:
+
+- Ensure the intended answer is unambiguous.
+- Make distractors plausible.
+- Explain why incorrect options are incorrect.
+- Avoid accidental clues from option length or grammar.
+
+For completion exercises:
+
+- Support acceptable spelling or answer variants where appropriate.
+- Validate word limits.
+- Avoid ambiguous alternatives.
+
+## 4. Quality Gate
+
+Reject questions when:
+
+- Their answer is unsupported.
+- More than one answer is unintentionally correct.
+- The wording is ambiguous.
+- The passage does not contain the information needed.
+- The difficulty is inconsistent with the assigned target.
+- The answer key contradicts the explanation.
+- The question simply tests irrelevant external knowledge.
+
+Use deterministic validation wherever possible.
+
+An AI verifier is an additional quality layer, not a replacement for deterministic checks.
+
+Store validation status and failure reasons.
+
+Do not place unvalidated questions in the normal exercise pool.
+
+## 5. Initial Content Library
+
+Long-term target:
+
+24 passages, approximately three per academic domain.
+
+Each passage should support approximately 10–15 questions or exercise variants.
+
+This gives an initial library target of approximately 240–360 validated question instances.
+
+For Phase 1, build a smaller but genuinely playable seed library:
+
+- At least 16 original practice passages.
+- Two passages per academic domain.
+- Approximately 10–15 validated questions or variants per passage.
+- Diverse exercise types.
+- A mixture of B2+, B2+/C1, and early C1 difficulty.
+
+Where feasible, generate additional exercises on demand.
+
+Do not generate an enormous amount of content without validating it.
+
+The application must be able to save approved generated exercises and reuse them.
+
+---
+
+# PART H — ADAPTIVE LEARNING
+
+Rhetora must track learning performance by skill, not just total exercise scores.
+
+## 1. Skill-level tracking
+
+Each exercise must be associated with one or more learning skill identifiers.
+
+Track:
+
+- Correct answers.
+- Incorrect answers.
+- Attempt count.
+- Recent performance.
+- Response time.
+- Hint usage.
+- Exercise difficulty.
+- Review history.
+- Recurring error categories.
+
+Do not assume that a correct answer automatically proves mastery.
+
+## 2. Mastery states
+
+Use four conceptual mastery states:
+
+MASTERED
+The learner demonstrates consistent understanding across different contexts and exercises.
+
+DEVELOPING
+The learner understands the skill but still demonstrates inconsistent performance.
+
+STRUGGLING
+The learner repeatedly makes errors and needs guided practice.
+
+FORGOTTEN
+A previously demonstrated skill has deteriorated or requires reinforcement after a period without practice.
+
+These states must be derived from recorded performance.
+
+Do not build a complex machine-learning prediction system prematurely.
+
+A transparent, rule-based adaptive algorithm is sufficient for the first release.
+
+Make its parameters configurable so they can evolve.
+
+## 3. Adaptive recommendation
+
+The next learning activity should consider:
+
+- Weakest relevant skills.
+- Recent mistakes.
+- Previously mastered skills.
+- Difficulty progression.
+- Review timing.
+- Content variety.
+- User-selected difficulty.
+- Available exercises.
+
+The recommendation system should avoid repeatedly presenting nearly identical exercises.
+
+## 4. Mistake Review
+
+Create an error-driven learning mechanism.
+
+Workflow:
+
+Attempt
+→ Error Classification
+→ Explanation
+→ Targeted Exercise
+→ Delayed Review
+→ Mastery Assessment.
+
+Example:
+
+A learner repeatedly confuses False with Not Given.
+
+Rhetora should identify the recurring error, explain the distinction, generate a focused exercise, and test the learner again in a different context.
+
+It should not simply repeat the exact same question.
+
+---
+
+# PART I — GAMIFICATION
+
+Rhetora should feel engaging and rewarding.
+
+Use gamification inspired by Duolingo, but avoid creating pressure that interferes with learning.
+
+Potential systems:
+
+- Reading XP.
+- Writing XP, reserved for its future implementation.
+- Chapter completion.
+- Lesson completion.
+- Achievement badges.
+- Mastery challenges.
+- Progress milestones.
+- Optional activity streak.
+- Optional leaderboard or weekly challenges.
+
+Important rules:
+
+1. Do not punish users for incorrect answers.
+2. Do not use restrictive Hearts that prevent practice.
+3. Do not require daily engagement.
+4. Do not reward repetitive easy exercises excessively.
+5. Reward meaningful progress and demonstrated competency.
+6. Make streaks optional.
+7. Do not use manipulative notifications.
+
+Progress should feel motivating, not coercive.
+
+---
+
+# PART J — PHASE 1: IMPLEMENTATION SCOPE
+
+Phase 1 is the first playable Rhetora release.
+
+Its official name:
+
+**PHASE 1 — FOUNDATION & READING MVP**
+
+The goal is to turn the product strategy into a functioning Reading learning environment.
+
+Do not attempt to implement the entire 48-chapter curriculum in this phase.
+
+Instead, build a robust foundation and make the first eight Reading chapters genuinely playable.
+
+## 1. Product foundation
+
+Implement:
+
+- Application shell.
+- Navigation.
+- Dashboard.
+- Learning Path.
+- User learning profile.
+- Local progress persistence.
+- Reading exercise environment.
+- Provider Settings.
+- Question bank.
+- Basic analytics.
+
+Writing should appear as a clearly identified future learning path, without fake functionality or placeholder buttons that pretend to work.
+
+## 2. Initial Reading Path
+
+Make Stage I available:
+
+Chapter 01 — Anatomy of Academic Texts.
+
+Chapter 02 — Main Ideas & Supporting Details.
+
+Chapter 03 — Strategic Reading.
+
+Chapter 04 — Cohesion & Reference.
+
+Chapter 05 — Academic Vocabulary.
+
+Chapter 06 — Paraphrasing Intelligence.
+
+Chapter 07 — Complex Sentence Decoding.
+
+Chapter 08 — Facts, Claims & Evidence.
+
+Each chapter must have:
+
+- Description.
+- Learning objectives.
+- Relevant skill identifiers.
+- Estimated difficulty.
+- Lesson structure.
+- Completion criteria.
+- Exercise content.
+- Chapter progress.
+
+Each chapter must support the four lesson categories:
+
+Discover, Guided Practice, Mixed Drills, and Mastery Challenge.
+
+Each lesson should offer approximately 6–10 interactions.
+
+Build enough actual content for the eight chapters to demonstrate a complete and meaningful user journey.
+
+Do not make all eight chapters identical templates containing repeated filler content.
+
+## 3. Reading Practice Interface
+
+Implement a polished exercise interface.
+
+It must support:
+
+- Passage display.
+- Question display.
+- Clear progress indicators.
+- Answer submission.
+- Immediate feedback.
+- Correct answer explanation.
+- Evidence from the passage.
+- Optional hints.
+- Exercise navigation.
+- Session summary.
+- XP and competency updates.
+
+For long passages, make the reading experience comfortable.
+
+Consider a two-panel desktop layout:
+
+Left: reading passage.
+
+Right: questions and answer controls.
+
+On smaller screens, use a responsive layout that switches to an appropriate stacked interaction.
+
+Make the interface genuinely usable, not just visually attractive.
+
+## 4. Exercise Engine
+
+Build a reusable exercise registry.
+
+At minimum, the initial playable release must support:
+
+- Multiple Choice.
+- True / False / Not Given.
+- Matching Headings.
+- Sentence Completion.
+- Summary Completion.
+- Short Answer Questions.
+- Vocabulary in Context.
+- Evidence Identification.
+
+Design the registry so other question types can be added without rewriting the entire application.
+
+Ensure each exercise renderer has appropriate interaction and validation logic.
+
+## 5. Reading Test Mode
+
+Prepare the architecture for full IELTS Academic Reading simulations.
+
+The target official exam format is:
+
+- Three sections.
+- Forty questions.
+- Sixty minutes.
+- Approximately 2,150–2,750 words across the passages.
+
+Phase 1 should implement timed practice and the test-session engine.
+
+Where feasible, include a functioning three-passage mock test using validated original content.
+
+Clearly label generated simulations as IELTS-style practice rather than authentic official IELTS examination papers.
+
+## 6. AI Question Generator
+
+Implement the Gemini-powered generation workflow.
+
+The application should allow generation parameters such as:
+
+- Chapter.
+- Topic domain.
+- CEFR target.
+- Difficulty.
+- Question type.
+- Number of exercises.
+- Passage length.
+- Time constraints.
+- Skill focus.
+- Additional user instructions.
+
+The generator must allow flexible requests.
+
+For example:
+
+"Generate 12 advanced inference questions from an environmental science passage at C1 difficulty. Include challenging distractors and detailed explanations."
+
+Or:
+
+"Generate a B2+ vocabulary-in-context exercise about urban infrastructure with eight questions."
+
+The generator must respect the user's configuration.
+
+The number of exercises, topic, and difficulty should not be fixed by the application.
+
+Provide reasonable limits and cost-conscious generation batches.
+
+## 7. Question Bank
+
+Implement persistent storage for generated and validated learning material.
+
+Store:
+
+- Passages.
+- Questions.
+- Answers.
+- Explanations.
+- Evidence references.
+- Skill metadata.
+- Difficulty.
+- Validation results.
+- Generation metadata.
+
+Avoid regenerating content unnecessarily.
+
+Support content reuse across lessons when pedagogically appropriate.
+
+## 8. Initial AI Provider Interface
+
+Implement Gemini as the primary configured provider.
+
+Build the architecture for OpenAI, Anthropic, and OpenAI-compatible endpoints.
+
+Provider configuration must be isolated from the Reading exercise components.
+
+Changing the provider must not require modifying the learning engine.
+
+Provide connection testing and informative error handling.
+
+If external providers require credentials that are not available, make the integration configurable and clearly identify what has not yet been tested.
+
+## 9. Adaptive Practice
+
+Implement the initial rule-based mastery system.
+
+Track competency at the individual skill level.
+
+Create a simple Practice Hub showing:
+
+- Skills that need improvement.
+- Recent mistakes.
+- Recommended next exercises.
+- Previous achievements.
+- Review opportunities.
+
+Allow the recommendation system to select appropriate exercises from the question bank.
+
+## 10. Initial Analytics
+
+Build a clear learning analytics interface showing:
+
+- Overall Reading progression.
+- Chapter completion.
+- Skill-level performance.
+- Recent practice history.
+- Recurring weaknesses.
+- Estimated proficiency progression.
+
+Any estimated proficiency should be labelled as an internal learning indicator, not an official IELTS band or CEFR certification.
+
+---
+
+# PART K — UX AND VISUAL DIRECTION
+
+The visual identity must be original.
+
+Reference the general qualities of Duolingo's interaction design:
+
+- Friendly.
+- Interactive.
+- Clear.
+- Engaging.
+- Progress-oriented.
+- Visually rewarding.
+
+Do not recreate Duolingo's exact interface, owl mascot, proprietary illustrations, or distinctive branding.
+
+Rhetora should have its own design language.
+
+Recommended direction:
+
+- Premium editorial learning aesthetic.
+- Modern academic identity.
+- Clean typography.
+- Strong hierarchy.
+- Carefully balanced whitespace.
+- Subtle animations.
+- Interactive progress visualization.
+- Clear exercise feedback.
+- Distinct visual identity for Reading and Writing.
+
+The interface should feel modern and welcoming without looking childish.
+
+Use coherent design tokens for colors, spacing, typography, radii, and interactive states.
+
+Provide dark and light themes if this can be implemented without distracting from the primary scope.
+
+Default application language: Indonesian for general navigation and instructional explanations.
+
+Learning passages and English assessment content: English.
+
+The design should allow a future language setting.
+
+Do not overdesign the dashboard at the expense of the actual exercise experience.
+
+---
+
+# PART L — TECHNICAL AND ARCHITECTURAL REQUIREMENTS
+
+## 1. Architecture
+
+Use a modular, maintainable architecture.
+
+Separate:
+
+- UI components.
+- Learning domain logic.
+- Curriculum data.
+- Exercise registry.
+- Answer evaluation.
+- AI provider adapters.
+- Generation pipelines.
+- Validation logic.
+- Progress and mastery logic.
+- Persistent storage.
+
+Avoid placing all business logic inside large UI components.
+
+Do not introduce an unnecessary microservice architecture.
+
+Do not introduce multiple autonomous agents when a well-structured service or module is sufficient.
+
+## 2. Storage
+
+Use an appropriate persistence strategy based on the existing project architecture.
+
+Ensure progress survives page reloads.
+
+Store question banks and learning content persistently.
+
+If the project is local-first, use suitable structured browser persistence such as IndexedDB.
+
+If a backend already exists, preserve and extend it where appropriate.
+
+Do not rely exclusively on transient component state.
+
+## 3. Error handling
+
+Handle:
+
+- API failures.
+- Invalid structured output.
+- Missing API keys.
+- Rate limits.
+- Network disconnections.
+- Generation timeouts.
+- Incomplete responses.
+- Invalid questions.
+- Persistence errors.
+
+Provide understandable messages to the user.
+
+Do not silently convert failed AI generation into fake success.
+
+## 4. Performance
+
+Avoid unnecessary repeated AI calls.
+
+Cache validated generated content.
+
+Use controlled generation batches.
+
+Avoid loading every passage and question into memory when only one lesson is needed.
+
+The app must remain responsive during long passages and exercise sessions.
+
+## 5. Code quality
+
+Implement:
+
+- Reusable components.
+- Type-safe data models where supported.
+- Structured validation.
+- Meaningful error handling.
+- Consistent naming.
+- Maintainable documentation.
+- Tests for important business logic.
+
+Do not use placeholder data to make unfinished functionality look operational.
+
+Clearly distinguish demo content, generated content, and validated persisted content.
+
+---
+
+# PART M — ACCEPTANCE CRITERIA
+
+Phase 1 is not complete merely because the UI renders.
+
+The following must be verified.
+
+### Product functionality
+
+- [ ] ROADMAP.md exists and preserves the complete product direction.
+- [ ] PHASE_1_SCOPE.md exists.
+- [ ] ARCHITECTURE.md documents the actual implementation.
+- [ ] The dashboard works.
+- [ ] The Reading learning path works.
+- [ ] Eight Stage I chapters are accessible.
+- [ ] Each chapter has meaningful learning objectives.
+- [ ] Lesson navigation works.
+- [ ] Exercises are interactive.
+- [ ] Answers are validated correctly.
+- [ ] Explanations and passage evidence are displayed.
+- [ ] Progress persists after reload.
+- [ ] Chapter completion works.
+- [ ] XP and mastery updates work.
+- [ ] Practice Hub displays meaningful recommendations.
+
+### AI functionality
+
+- [ ] Gemini connection is operational when valid credentials are configured.
+- [ ] Question generation respects user parameters.
+- [ ] Structured AI output is validated.
+- [ ] Invalid questions are rejected.
+- [ ] Generated content can be persisted.
+- [ ] Provider configuration is separated from learning logic.
+- [ ] Missing credentials produce clear errors.
+- [ ] API secrets are not exposed in client bundles or committed source files.
+
+### Learning quality
+
+- [ ] The eight chapters cover distinct skills.
+- [ ] Exercise formats have appropriate interaction models.
+- [ ] Questions are grounded in their passages.
+- [ ] Explanations describe why answers are correct or incorrect.
+- [ ] Difficulty progression is meaningful.
+- [ ] Practice sessions can be completed without requiring an AI request for every answer.
+- [ ] Wrong answers trigger useful learning feedback.
+- [ ] Old mistakes can be reviewed.
+
+### Technical verification
+
+- [ ] The application builds successfully.
+- [ ] Important unit tests pass.
+- [ ] Exercise evaluation tests pass.
+- [ ] Question validation tests pass.
+- [ ] Persistence works.
+- [ ] Provider failure cases are handled.
+- [ ] No critical runtime errors remain.
+
+If a criterion cannot be completed, document its actual status honestly. Do not mark an unimplemented feature as complete.
+
+---
+
+# PART N — IMPLEMENTATION ORDER
+
+Execute Phase 1 in this order.
+
+1. Inspect and preserve the workspace.
+2. Save ROADMAP.md.
+3. Save PHASE_1_SCOPE.md.
+4. Establish the application architecture and design system.
+5. Implement the application shell and dashboard.
+6. Implement the Reading curriculum data model.
+7. Implement the first eight Reading chapters.
+8. Implement the exercise registry and interactions.
+9. Implement answer evaluation and evidence feedback.
+10. Implement the question bank and persistence.
+11. Implement Gemini question generation.
+12. Implement deterministic question validation.
+13. Implement Provider Settings and the provider adapter interface.
+14. Implement adaptive practice and mistake review.
+15. Implement progress analytics and gamification.
+16. Create and validate the initial Reading practice content.
+17. Implement timed practice.
+18. Run builds, tests, and usability checks.
+19. Update implementation documentation and ROADMAP.md with actual Phase 1 status.
+
+Do not arbitrarily change this order unless technical dependencies make another sequence necessary.
+
+---
+
+# PART O — PROJECT CONSTRAINTS
+
+These constraints are mandatory.
+
+1. Do not turn Rhetora into a generic chatbot application.
+2. Do not make AI generation the only form of learning.
+3. Do not compromise educational quality to increase the number of questions.
+4. Do not implement all 48 chapters in Phase 1.
+5. Do not implement the complete Writing path yet.
+6. Do not build Speaking and Listening in Phase 1.
+7. Do not prematurely introduce complicated autonomous multi-agent orchestration.
+8. Do not create unnecessary backend infrastructure.
+9. Do not imitate Duolingo's proprietary branding or assets.
+10. Do not claim an official IELTS score from an AI-generated assessment.
+11. Do not silently alter the approved roadmap.
+12. Do not stop after writing documentation.
+13. Do not replace functioning existing project code without a technical justification.
+14. Do not return a beautiful but nonfunctional mockup.
+15. Do not ask the user to provide information that can reasonably be discovered by inspecting the workspace.
+
+When the scope is too large to complete in one implementation pass, prioritize a functioning end-to-end Reading learning journey and preserve a clear implementation status for remaining tasks. Do not pretend unfinished components are complete.
+
+---
+
+# FINAL EXECUTION INSTRUCTION
+
+Your immediate assignment is to:
+
+**FIRST:** Preserve the complete Rhetora strategy in ROADMAP.md and establish the Phase 1 documentation.
+
+**SECOND:** Begin executing PHASE 1 — FOUNDATION & READING MVP.
+
+**THIRD:** Implement a genuinely usable Reading learning environment with AI-powered question generation, varied exercise interactions, validated questions, progression, and persistent user performance data.
+
+**FOURTH:** Test what you build and update the roadmap with actual implementation status.
+
+At the end, provide a concise implementation report containing:
+
+1. Files created or modified.
+2. Architecture decisions.
+3. Functional features implemented.
+4. AI provider integration status.
+5. Number of playable chapters.
+6. Number and type of validated practice passages and questions.
+7. Build and testing results.
+8. Known limitations.
+9. Remaining Phase 1 work, if any.
+10. Confirmation that ROADMAP.md is saved and ready for future development sessions.
+
+Remember:
+
+**Rhetora is intended to become a serious academic English learning environment with a playful and highly interactive experience.**
+
+Build the learning system first. Make the interface beautiful in service of that system.
+
+Save the roadmap, then execute Phase 1. Do not stop at planning.

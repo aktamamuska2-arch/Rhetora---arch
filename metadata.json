@@ -1,0 +1,6 @@
+{
+  "name": "Rhetora",
+  "description": "Platform pembelajaran bahasa Inggris akademik dan latihan IELTS Academic berbasis AI. Read sharply. Write with purpose.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,74 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    color-scheme: light;
+    --canvas: #F6F7F9;
+    --surface: #FFFFFF;
+    --surface-muted: #EEF1F5;
+    --border: #E2E6EC;
+    --ink: #0F172A;
+    --ink-secondary: #475569;
+    --ink-muted: #64748B;
+    --accent: #0F6B5C;
+    --accent-hover: #0B5246;
+    --accent-soft: #EBF5F3;
+    --writing: #3730A3;
+  }
+
+  .dark {
+    color-scheme: dark;
+    --canvas: #0B111A;
+    --surface: #121B28;
+    --surface-muted: #192434;
+    --border: #233146;
+    --ink: #F1F5F9;
+    --ink-secondary: #CBD5E1;
+    --ink-muted: #94A3B8;
+    --accent: #2DD4BF;
+    --accent-hover: #14B8A6;
+    --accent-soft: #102A28;
+    --writing: #818CF8;
+  }
+
+  html {
+    background-color: var(--canvas);
+    color: var(--ink);
+  }
+
+  body {
+    background-color: var(--canvas);
+    color: var(--ink);
+    font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  button:not(:disabled),
+  a[href] {
+    cursor: pointer;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display), Georgia, Cambria, serif;
+}
+
+.font-mono-num {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.passage-prose {
+  font-family: var(--font-display), Georgia, Cambria, serif;
+  line-height: 1.78;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
