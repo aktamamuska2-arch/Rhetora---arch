@@ -1,6 +1,7 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
+import { ArrowLeftRight, X } from 'lucide-react';
 import type {
   CompletionQuestion,
   EvidenceIdentificationQuestion,
@@ -35,7 +36,7 @@ function MultipleChoiceRenderer({
       {question.type === 'vocabulary_in_context' && question.targetWord && (
         <p className="text-xs text-[var(--ink-muted)]">
           Kata target:{' '}
-          <span className="font-display italic font-semibold text-[var(--ink)]">
+          <span className="font-display italic font-bold text-sm text-[var(--accent)]">
             {question.targetWord}
           </span>
         </p>
@@ -45,18 +46,18 @@ function MultipleChoiceRenderer({
           const isSelected = selected === opt.id;
           const isCorrect = opt.id === question.correctAnswer;
           let stateClass =
-            'border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-muted)]';
+            'border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)]/60 hover:bg-[var(--surface-muted)]/50';
           if (revealCorrect) {
             if (isCorrect) {
               stateClass =
-                'border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/30 text-[var(--ink)]';
+                'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/30 text-[var(--ink)]';
             } else if (isSelected && !isCorrect) {
               stateClass =
-                'border-rose-600 bg-rose-50/70 dark:bg-rose-950/30 text-[var(--ink)]';
+                'border-rose-600 bg-rose-50 dark:bg-rose-950/30 text-[var(--ink)]';
             }
           } else if (isSelected) {
             stateClass =
-              'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink)]';
+              'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink)] ring-1 ring-[var(--accent)]';
           }
 
           return (
@@ -67,16 +68,16 @@ function MultipleChoiceRenderer({
               role="radio"
               aria-checked={isSelected}
               onClick={() => onChange(opt.id)}
-              className={`w-full text-left rounded-lg border px-4 py-3 flex items-start gap-3 transition-colors ${stateClass} disabled:cursor-default`}
+              className={`w-full text-left rounded-xl border px-4 py-3.5 min-h-[48px] flex items-start gap-3 transition-colors ${stateClass} disabled:cursor-default`}
             >
               <span
-                className={`font-mono-num text-xs font-semibold w-6 h-6 rounded shrink-0 flex items-center justify-center mt-0.5 ${
+                className={`font-mono-num text-xs font-bold w-6 h-6 rounded-lg shrink-0 flex items-center justify-center mt-0.5 ${
                   revealCorrect && isCorrect
                     ? 'bg-emerald-600 text-white'
                     : revealCorrect && isSelected && !isCorrect
                       ? 'bg-rose-600 text-white'
                       : isSelected
-                        ? 'bg-[var(--accent)] text-white dark:text-slate-950'
+                        ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
                         : 'bg-[var(--surface-muted)] text-[var(--ink-secondary)]'
                 }`}
               >
@@ -100,9 +101,9 @@ function TfngRenderer({
 }: ExerciseProps<TfngQuestion>) {
   const selected = typeof value === 'string' ? value : '';
   const choices: Array<{ id: 'TRUE' | 'FALSE' | 'NOT GIVEN'; desc: string }> = [
-    { id: 'TRUE', desc: 'Didukung eksplisit oleh teks' },
-    { id: 'FALSE', desc: 'Bertentangan langsung dengan teks' },
-    { id: 'NOT GIVEN', desc: 'Bukti teks tidak cukup / tidak dibahas' },
+    { id: 'TRUE', desc: 'Sesuai & didukung teks' },
+    { id: 'FALSE', desc: 'Bertentangan dengan teks' },
+    { id: 'NOT GIVEN', desc: 'Tidak dibahas di teks' },
   ];
 
   return (
@@ -111,15 +112,16 @@ function TfngRenderer({
         const isSelected = selected === c.id;
         const isCorrect = c.id === question.correctAnswer;
         let stateClass =
-          'border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-muted)]';
+          'border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)]/60 hover:bg-[var(--surface-muted)]/50';
         if (revealCorrect) {
           if (isCorrect) {
-            stateClass = 'border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/30';
+            stateClass = 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/30';
           } else if (isSelected && !isCorrect) {
-            stateClass = 'border-rose-600 bg-rose-50/70 dark:bg-rose-950/30';
+            stateClass = 'border-rose-600 bg-rose-50 dark:bg-rose-950/30';
           }
         } else if (isSelected) {
-          stateClass = 'border-[var(--accent)] bg-[var(--accent-soft)]';
+          stateClass =
+            'border-[var(--accent)] bg-[var(--accent-soft)] ring-1 ring-[var(--accent)]';
         }
 
         return (
@@ -130,12 +132,12 @@ function TfngRenderer({
             role="radio"
             aria-checked={isSelected}
             onClick={() => onChange(c.id)}
-            className={`w-full text-left rounded-lg border px-4 py-3.5 flex items-center justify-between gap-3 transition-colors ${stateClass} disabled:cursor-default`}
+            className={`w-full text-left rounded-xl border px-4 py-3.5 min-h-[48px] flex items-center justify-between gap-3 transition-colors ${stateClass} disabled:cursor-default`}
           >
-            <span className="font-mono-num text-sm font-semibold tracking-wide">
+            <span className="font-mono-num text-sm font-bold tracking-wide text-[var(--ink)]">
               {c.id}
             </span>
-            <span className="text-xs text-[var(--ink-muted)] text-right">{c.desc}</span>
+            <span className="text-xs text-[var(--ink-secondary)] text-right">{c.desc}</span>
           </button>
         );
       })}
@@ -152,67 +154,178 @@ function MatchingHeadingsRenderer({
 }: ExerciseProps<MatchingHeadingsQuestion>) {
   const currentMap: Record<string, string> =
     typeof value === 'object' && value !== null ? value : {};
+  const [pickedHeading, setPickedHeading] = useState<string | null>(null);
+  const [pickedPara, setPickedPara] = useState<string | null>(null);
 
-  const updatePara = (para: string, headingId: string) => {
-    onChange({ ...currentMap, [para]: headingId });
+  const assignPair = (para: string, headingId: string) => {
+    const next = { ...currentMap };
+    // Keep pairings 1-to-1 by clearing previous paragraph if the same heading was used elsewhere
+    for (const [k, v] of Object.entries(next)) {
+      if (v === headingId && k !== para) {
+        delete next[k];
+      }
+    }
+    next[para] = headingId;
+    onChange(next);
+    setPickedHeading(null);
+    setPickedPara(null);
   };
+
+  const clearPara = (para: string) => {
+    const next = { ...currentMap };
+    delete next[para];
+    onChange(next);
+  };
+
+  const handleHeadingClick = (headingId: string) => {
+    if (disabled) return;
+    if (pickedPara) {
+      assignPair(pickedPara, headingId);
+      return;
+    }
+    setPickedHeading((prev) => (prev === headingId ? null : headingId));
+  };
+
+  const handleParaClick = (para: string) => {
+    if (disabled) return;
+    if (pickedHeading) {
+      assignPair(para, pickedHeading);
+      return;
+    }
+    setPickedPara((prev) => (prev === para ? null : para));
+  };
+
+  const headingById = new Map(question.headingPool.map((h) => [h.id, h]));
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="bg-[var(--surface-muted)] rounded-lg p-4">
-        <p className="text-xs font-medium text-[var(--ink-muted)] mb-2">
-          Daftar Pilihan Heading
-        </p>
-        <ul className="flex flex-col gap-1.5 text-sm text-[var(--ink)]">
-          {question.headingPool.map((h) => (
-            <li key={h.id} className="flex gap-2">
-              <span className="font-mono-num font-semibold text-[var(--accent)] w-8 shrink-0">
-                {h.id}.
+      <p className="text-xs text-[var(--ink-secondary)] flex items-center gap-1.5">
+        <ArrowLeftRight className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" aria-hidden="true" />
+        <span>
+          {pickedHeading
+            ? `Sekarang klik Paragraf target untuk heading ${pickedHeading}.`
+            : pickedPara
+              ? `Sekarang pilih heading yang cocok untuk Paragraf ${pickedPara}.`
+              : 'Tap satu heading lalu tap paragraf targetnya (atau sebaliknya).'}
+        </span>
+      </p>
+
+      {/* Interactive Heading Pool */}
+      <div className="flex flex-col gap-2" role="group" aria-label="Pilihan Heading">
+        {question.headingPool.map((h) => {
+          const pairedPara = Object.entries(currentMap).find(([, hid]) => hid === h.id)?.[0];
+          const isActiveHeading = pickedHeading === h.id;
+
+          return (
+            <button
+              key={h.id}
+              type="button"
+              disabled={disabled}
+              aria-pressed={isActiveHeading}
+              onClick={() => handleHeadingClick(h.id)}
+              className={`w-full text-left rounded-xl border px-3.5 py-2.5 flex items-center justify-between gap-3 transition-colors ${
+                isActiveHeading
+                  ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
+                  : pairedPara
+                    ? 'border-[var(--accent)]/40 bg-[var(--accent-soft)]/60 text-[var(--ink)]'
+                    : 'border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)]/60 text-[var(--ink)]'
+              } disabled:cursor-default`}
+            >
+              <span className="flex items-start gap-2.5 text-sm leading-snug">
+                <span
+                  className={`font-mono-num text-xs font-bold shrink-0 mt-0.5 ${
+                    isActiveHeading ? 'opacity-95' : 'text-[var(--accent)]'
+                  }`}
+                >
+                  {h.id}.
+                </span>
+                <span className="font-medium">{h.text}</span>
               </span>
-              <span>{h.text}</span>
-            </li>
-          ))}
-        </ul>
+              {pairedPara && (
+                <span
+                  className={`font-mono-num text-xs font-bold px-2 py-0.5 rounded-md shrink-0 ${
+                    isActiveHeading
+                      ? 'bg-white/20 text-[var(--accent-ink)]'
+                      : 'bg-[var(--surface)] text-[var(--accent)] border border-[var(--accent)]/30'
+                  }`}
+                >
+                  → {pairedPara}
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
-      <div className="flex flex-col gap-3">
+      {/* Paragraph Target Slots */}
+      <div className="flex flex-col gap-2 pt-2 border-t border-[var(--border)]" role="group" aria-label="Slot Paragraf">
         {question.targetParagraphs.map((para) => {
           const picked = currentMap[para] ?? '';
+          const pairedHeading = picked ? headingById.get(picked) : undefined;
           const expected = question.correctAnswer[para] ?? '';
           const isMatch = revealCorrect && picked === expected;
           const isWrong = revealCorrect && picked !== expected;
+          const isAwaiting = pickedPara === para;
 
           return (
             <div
               key={para}
-              className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg border px-4 py-3 ${
+              className={`rounded-xl border px-3.5 py-2.5 flex items-center justify-between gap-3 transition-colors ${
                 isMatch
-                  ? 'border-emerald-600 bg-emerald-50/50 dark:bg-emerald-950/20'
+                  ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/25'
                   : isWrong
-                    ? 'border-rose-600 bg-rose-50/50 dark:bg-rose-950/20'
-                    : 'border-[var(--border)] bg-[var(--surface)]'
+                    ? 'border-rose-600 bg-rose-50 dark:bg-rose-950/25'
+                    : isAwaiting
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] ring-1 ring-[var(--accent)]'
+                      : pairedHeading
+                        ? 'border-[var(--accent)]/40 bg-[var(--surface)]'
+                        : 'border-dashed border-[var(--border)] bg-[var(--surface-muted)]/40'
               }`}
             >
-              <label
-                htmlFor={`match-${question.id}-${para}`}
-                className="text-sm font-semibold text-[var(--ink)] whitespace-nowrap"
-              >
-                Paragraf {para}
-              </label>
-              <select
-                id={`match-${question.id}-${para}`}
+              <button
+                type="button"
                 disabled={disabled}
-                value={picked}
-                onChange={(e) => updatePara(para, e.target.value)}
-                className="sm:max-w-[72%] w-full rounded-md border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] text-sm px-3 py-2 focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                aria-label={`Pasangkan heading untuk Paragraf ${para}`}
+                onClick={() => handleParaClick(para)}
+                className="flex-1 text-left flex items-center gap-3 min-w-0 py-0.5"
               >
-                <option value="">— Pilih heading —</option>
-                {question.headingPool.map((h) => (
-                  <option key={h.id} value={h.id}>
-                    {h.id}. {h.text}
-                  </option>
-                ))}
-              </select>
+                <span
+                  className={`font-mono-num text-xs font-bold px-2 py-1 rounded-lg shrink-0 ${
+                    isAwaiting || pairedHeading
+                      ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                      : 'bg-[var(--surface)] border border-[var(--border)] text-[var(--ink-secondary)]'
+                  }`}
+                >
+                  Paragraf {para}
+                </span>
+                {pairedHeading ? (
+                  <span className="text-xs sm:text-sm font-medium text-[var(--ink)] truncate">
+                    <strong className="font-mono-num text-[var(--accent)] mr-1">
+                      {pairedHeading.id}.
+                    </strong>
+                    {pairedHeading.text}
+                  </span>
+                ) : (
+                  <span className="text-xs text-[var(--ink-muted)]">
+                    {isAwaiting
+                      ? 'Pilih heading di atas...'
+                      : pickedHeading
+                        ? `Tap untuk pasang heading ${pickedHeading}`
+                        : 'Tap untuk pilih heading'}
+                  </span>
+                )}
+              </button>
+
+              {pairedHeading && !disabled && (
+                <button
+                  type="button"
+                  onClick={() => clearPara(para)}
+                  aria-label={`Hapus pasangan Paragraf ${para}`}
+                  className="p-1.5 rounded-lg text-[var(--ink-muted)] hover:text-rose-600 hover:bg-[var(--surface-muted)] shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
           );
         })}
@@ -234,7 +347,7 @@ function CompletionRenderer({
   return (
     <div className="flex flex-col gap-3">
       {question.contextText && (
-        <div className="rounded-lg bg-[var(--surface-muted)] px-4 py-3.5 text-sm leading-relaxed text-[var(--ink)]">
+        <div className="rounded-xl bg-[var(--surface-muted)] px-4 py-3.5 text-sm leading-relaxed text-[var(--ink)]">
           {question.contextText}
         </div>
       )}
@@ -243,7 +356,7 @@ function CompletionRenderer({
           htmlFor={`input-${question.id}`}
           className="text-xs font-medium text-[var(--ink-secondary)] flex items-center justify-between"
         >
-          <span>Ketik jawaban Anda (maks. {question.wordLimit} kata)</span>
+          <span>Ketik jawaban (maks. {question.wordLimit} kata)</span>
           <span
             className={`font-mono-num ${
               overLimit ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-[var(--ink-muted)]'
@@ -259,7 +372,7 @@ function CompletionRenderer({
           value={text}
           onChange={(e) => onChange(e.target.value)}
           placeholder="Salin kata/frasa langsung dari teks..."
-          className={`w-full rounded-lg border px-4 py-3 text-sm bg-[var(--surface)] text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)] ${
+          className={`w-full rounded-xl border px-4 py-3 text-sm bg-[var(--surface)] text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)] ${
             overLimit ? 'border-rose-600' : 'border-[var(--border)]'
           }`}
         />
@@ -284,23 +397,24 @@ function EvidenceIdentificationRenderer({
   const selected = typeof value === 'string' ? value : '';
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-xs text-[var(--ink-muted)]">
-        Pilih paragraf bukti langsung pada panel bacaan di kiri, atau klik label paragraf di bawah ini:
+      <p className="text-xs text-[var(--ink-secondary)]">
+        Klik langsung paragraf di panel bacaan, atau pilih huruf paragraf di bawah:
       </p>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5" role="radiogroup" aria-label={question.prompt}>
         {passage.paragraphs.map((p) => {
           const isSelected = selected === p.label;
           const isCorrect = p.label === question.correctAnswer;
           let stateClass =
-            'border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-muted)]';
+            'border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)]/60 hover:bg-[var(--surface-muted)]/50';
           if (revealCorrect) {
             if (isCorrect) {
-              stateClass = 'border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/30';
+              stateClass = 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/30';
             } else if (isSelected && !isCorrect) {
-              stateClass = 'border-rose-600 bg-rose-50/70 dark:bg-rose-950/30';
+              stateClass = 'border-rose-600 bg-rose-50 dark:bg-rose-950/30';
             }
           } else if (isSelected) {
-            stateClass = 'border-[var(--accent)] bg-[var(--accent-soft)]';
+            stateClass =
+              'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]';
           }
 
           return (
@@ -311,7 +425,7 @@ function EvidenceIdentificationRenderer({
               role="radio"
               aria-checked={isSelected}
               onClick={() => onChange(p.label)}
-              className={`rounded-lg border px-4 py-3 text-sm font-semibold text-center transition-colors ${stateClass} disabled:cursor-default`}
+              className={`rounded-xl border px-4 py-3 min-h-[44px] text-sm font-bold text-center transition-colors ${stateClass} disabled:cursor-default`}
             >
               Paragraf {p.label}
             </button>

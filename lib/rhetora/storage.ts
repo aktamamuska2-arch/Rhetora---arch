@@ -27,7 +27,7 @@ import { backfillRetentionFromAttempts } from '@/lib/learning/retention';
 import { SEED_PASSAGES, SEED_QUESTIONS } from './seed';
 
 const DB_NAME = 'rhetora_db';
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 
 export interface RhetoraSnapshot {
   passages: Passage[];
@@ -84,6 +84,8 @@ export const DEFAULT_AI_SETTINGS: AISettingsPersisted = {
     openai: false,
   },
   customBaseUrl: '',
+  clientApiKeys: {},
+  rememberApiKeys: true,
   failoverModels: {
     custom_openai: [],
     anthropic: ['claude-sonnet-4-20250514', 'claude-3-5-sonnet-latest', 'claude-3-5-haiku-latest'],
@@ -164,6 +166,28 @@ function openDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains('learnerGroupStates')) {
         db.createObjectStore('learnerGroupStates', { keyPath: 'key' });
+      }
+      // Adaptive Matriculation System stores (v5)
+      if (!db.objectStoreNames.contains('matQuestions')) {
+        db.createObjectStore('matQuestions', { keyPath: 'questionId' });
+      }
+      if (!db.objectStoreNames.contains('matAttempts')) {
+        db.createObjectStore('matAttempts', { keyPath: 'attemptId' });
+      }
+      if (!db.objectStoreNames.contains('matCompetencies')) {
+        db.createObjectStore('matCompetencies', { keyPath: 'competencyId' });
+      }
+      if (!db.objectStoreNames.contains('matCycles')) {
+        db.createObjectStore('matCycles', { keyPath: 'cycleId' });
+      }
+      if (!db.objectStoreNames.contains('matActiveSession')) {
+        db.createObjectStore('matActiveSession', { keyPath: 'userId' });
+      }
+      if (!db.objectStoreNames.contains('matGenerationRecords')) {
+        db.createObjectStore('matGenerationRecords', { keyPath: 'generationId' });
+      }
+      if (!db.objectStoreNames.contains('matLearnerMemory')) {
+        db.createObjectStore('matLearnerMemory', { keyPath: 'userId' });
       }
     };
 

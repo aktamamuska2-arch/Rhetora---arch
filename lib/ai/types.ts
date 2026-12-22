@@ -5,7 +5,7 @@ import type {
   Passage,
   Question,
 } from '@/lib/rhetora/types';
-import type { GeminiTaskWeight, KeyTokenFormat } from './tiers';
+import type { GeminiTaskWeight, KeyTokenFormat, PoolAttemptTrace, PoolRoutingStrategy } from './tiers';
 
 export interface ProviderRequestOptions {
   provider: AIProviderId;
@@ -14,6 +14,8 @@ export interface ProviderRequestOptions {
   taskWeight?: GeminiTaskWeight;
   allowModelFallback?: boolean;
   customBaseUrl?: string;
+  overrideApiKeys?: string;
+  poolStrategy?: PoolRoutingStrategy;
   systemInstruction: string;
   prompt: string;
   jsonSchema?: Record<string, unknown>;
@@ -29,6 +31,8 @@ export interface ProviderTextResponse {
   keyFormat?: KeyTokenFormat;
   failovers?: number;
   modelFallbackUsed?: boolean;
+  attemptsTrace?: PoolAttemptTrace[];
+  poolSize?: number;
 }
 
 export interface ProviderErrorPayload {
@@ -43,6 +47,7 @@ export interface ProviderErrorPayload {
   message: string;
   provider: AIProviderId;
   status: number;
+  attemptsTrace?: PoolAttemptTrace[];
 }
 
 export class AIGatewayError extends Error {
@@ -64,6 +69,7 @@ export interface GenerateApiRequest {
   validatorModel?: string;
   validatorFallbackModels?: string[];
   customBaseUrl?: string;
+  poolStrategy?: PoolRoutingStrategy;
   role?: AIRoleId;
 }
 

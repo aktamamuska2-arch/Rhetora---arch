@@ -173,6 +173,8 @@ ${params.customInstructions ? `- Additional user instructions: ${params.customIn
           ? ''
           : body.model || '';
 
+    const userApiKeyHeader = req.headers.get('x-rhetora-api-key')?.trim() || undefined;
+    const poolStrategy = body.poolStrategy === 'round_robin' ? 'round_robin' : 'priority';
     const aiRes = await invokeAIProvider({
       provider: genProvider,
       model: resolvedGenModel,
@@ -180,6 +182,8 @@ ${params.customInstructions ? `- Additional user instructions: ${params.customIn
       taskWeight: resolvedGenModel === 'gemini-4-hydrogen' ? 'heavy' : 'medium',
       allowModelFallback: true,
       customBaseUrl: body.customBaseUrl,
+      overrideApiKeys: userApiKeyHeader,
+      poolStrategy,
       systemInstruction,
       prompt,
       jsonSchema: GENERATED_CONTENT_SCHEMA,
@@ -266,6 +270,8 @@ ${params.customInstructions ? `- Additional user instructions: ${params.customIn
           taskWeight: 'light',
           allowModelFallback: true,
           customBaseUrl: body.customBaseUrl,
+          overrideApiKeys: valProvider === genProvider ? userApiKeyHeader : undefined,
+          poolStrategy,
           systemInstruction:
             'You are an independent IELTS Reading quality auditor. Flag any question that is ambiguous, unsupported by the passage, confuses FALSE with NOT GIVEN, or has multiple correct options. Respond briefly in Bahasa Indonesia for summary and reasons. Return ONLY JSON.',
           prompt: `PASSAGE:\n${paragraphs
@@ -329,7 +335,9 @@ ${params.customInstructions ? `- Additional user instructions: ${params.customIn
       providerUsed: aiRes.provider,
       modelUsed: aiRes.model,
       slotUsed: aiRes.slotUsed,
+      poolSize: aiRes.poolSize,
       failovers: totalFailovers,
+      attemptsTrace: aiRes.attemptsTrace ?? [],
       modelFallbackUsed: aiRes.modelFallbackUsed ?? false,
       validatorModelUsed,
       validatorSlotUsed,
@@ -340,7 +348,11 @@ ${params.customInstructions ? `- Additional user instructions: ${params.customIn
   } catch (err) {
     if (err instanceof AIGatewayError) {
       return NextResponse.json(
-        { code: err.payload.code, message: err.payload.message },
+        {
+          code: err.payload.code,
+          message: err.payload.message,
+          attemptsTrace: err.payload.attemptsTrace ?? [],
+        },
         { status: err.payload.status }
       );
     }

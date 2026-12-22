@@ -68,6 +68,7 @@ import {
   resetUserProgress,
 } from '@/lib/rhetora/storage';
 import { calculateExerciseXp, updateSkillMastery } from '@/lib/rhetora/adaptive';
+import { formatApiKeyHeader } from '@/lib/ai/tiers';
 import { STAGE_1_CHAPTERS } from '@/lib/rhetora/curriculum';
 import { SEED_PASSAGES, SEED_QUESTIONS } from '@/lib/rhetora/seed';
 import {
@@ -756,7 +757,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const updateAISettings = useCallback(async (next: AISettingsPersisted) => {
     setAISettings(next);
     try {
-      await persistAISettings(next);
+      const toPersist: AISettingsPersisted =
+        next.rememberApiKeys === false ? { ...next, clientApiKeys: {} } : next;
+      await persistAISettings(toPersist);
     } catch {
       // Ignore storage error gracefully.
     }
@@ -873,10 +876,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // Optional AI semantic evaluation grounded in passage (graceful fallback if unavailable)
       const providerPref = aiSettings.routing.learning_assistant?.provider ?? aiSettings.defaultProvider;
       const modelPref = aiSettings.routing.learning_assistant?.model ?? 'auto';
+      const apiKeyHeader = formatApiKeyHeader(aiSettings.clientApiKeys?.[providerPref]);
       try {
         const res = await fetch('/api/learning/reconstruct', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...(apiKeyHeader ? { 'x-rhetora-api-key': apiKeyHeader } : {}),
+          },
           body: JSON.stringify({
             passageTitle: input.passage.title,
             passageText: input.passage.paragraphs.map((p) => `[${p.label}] ${p.text}`).join('\n\n'),
@@ -960,53 +967,92 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  return (
-    <AppContext.Provider
-      value={{
-        hydrated,
-        passages,
-        questions,
-        attempts,
-        skills,
-        lessonProgress,
-        testSessions,
-        summary,
-        preferences,
-        aiSettings,
-        recordAttempt,
-        completeLesson,
-        saveTestSession,
-        saveGeneratedBatch,
-        updatePreferences,
-        updateAISettings,
-        intelligenceConfig,
-        updateIntelligenceConfig,
-        experiments,
-        saveExperiment,
-        removeExperiment,
-        evidenceRecords,
-        diagnosticGraph,
-        lastDiagnosticTrigger,
-        latestDiagnosticCycle,
-        runAdaptiveDiagnosis,
-        startTargetedIntervention,
-        graphProposals,
-        submitGraphProposal,
-        reviewGraphProposal,
-        removeGraphProposal,
-        activeLearnerId,
-        switchLearnerProfile,
-        retentionSchedule,
-        reconstructions,
-        learnerGroupStates,
-        hybridOverview,
-        submitReconstruction,
-        resetProgress,
-      }}
-    >
-      {children}
-    </AppContext.Provider>
+  const contextValue = React.useMemo<AppContextValue>(
+    () => ({
+      hydrated,
+      passages,
+      questions,
+      attempts,
+      skills,
+      lessonProgress,
+      testSessions,
+      summary,
+      preferences,
+      aiSettings,
+      recordAttempt,
+      completeLesson,
+      saveTestSession,
+      saveGeneratedBatch,
+      updatePreferences,
+      updateAISettings,
+      intelligenceConfig,
+      updateIntelligenceConfig,
+      experiments,
+      saveExperiment,
+      removeExperiment,
+      evidenceRecords,
+      diagnosticGraph,
+      lastDiagnosticTrigger,
+      latestDiagnosticCycle,
+      runAdaptiveDiagnosis,
+      startTargetedIntervention,
+      graphProposals,
+      submitGraphProposal,
+      reviewGraphProposal,
+      removeGraphProposal,
+      activeLearnerId,
+      switchLearnerProfile,
+      retentionSchedule,
+      reconstructions,
+      learnerGroupStates,
+      hybridOverview,
+      submitReconstruction,
+      resetProgress,
+    }),
+    [
+      activeLearnerId,
+      aiSettings,
+      attempts,
+      completeLesson,
+      diagnosticGraph,
+      evidenceRecords,
+      experiments,
+      graphProposals,
+      hybridOverview,
+      hydrated,
+      intelligenceConfig,
+      lastDiagnosticTrigger,
+      latestDiagnosticCycle,
+      learnerGroupStates,
+      lessonProgress,
+      passages,
+      preferences,
+      questions,
+      reconstructions,
+      recordAttempt,
+      removeExperiment,
+      removeGraphProposal,
+      resetProgress,
+      retentionSchedule,
+      reviewGraphProposal,
+      runAdaptiveDiagnosis,
+      saveExperiment,
+      saveGeneratedBatch,
+      saveTestSession,
+      skills,
+      startTargetedIntervention,
+      submitGraphProposal,
+      submitReconstruction,
+      summary,
+      switchLearnerProfile,
+      testSessions,
+      updateAISettings,
+      updateIntelligenceConfig,
+      updatePreferences,
+    ]
   );
+
+  return <AppContext.Provider value={contextValue}>{children}</AppContext.Provider>;
 }
 
 export function useRhetora() {

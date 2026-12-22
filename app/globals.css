@@ -4,32 +4,46 @@
 @layer base {
   :root {
     color-scheme: light;
-    --canvas: #F6F7F9;
+    --canvas: #FAF7F9;
     --surface: #FFFFFF;
-    --surface-muted: #EEF1F5;
-    --border: #E2E6EC;
-    --ink: #0F172A;
-    --ink-secondary: #475569;
-    --ink-muted: #64748B;
-    --accent: #0F6B5C;
-    --accent-hover: #0B5246;
-    --accent-soft: #EBF5F3;
-    --writing: #3730A3;
+    --surface-elevated: #FFFBFD;
+    --surface-muted: #F4ECF1;
+    --border: #E8DCE4;
+    --border-accent: rgba(224, 24, 110, 0.34);
+    --ink: #18101C;
+    --ink-secondary: #4E3E54;
+    --ink-muted: #76647D;
+    --accent: #E0186E;
+    --accent-coral: #FF5D7A;
+    --accent-hover: #C41260;
+    --accent-soft: #FDEAF2;
+    --accent-ink: #FFFFFF;
+    --streak: #EA580C;
+    --success: #059669;
+    --warning: #D97706;
+    --writing: #7C3AED;
   }
 
   .dark {
     color-scheme: dark;
-    --canvas: #0B111A;
-    --surface: #121B28;
-    --surface-muted: #192434;
-    --border: #233146;
-    --ink: #F1F5F9;
-    --ink-secondary: #CBD5E1;
-    --ink-muted: #94A3B8;
-    --accent: #2DD4BF;
-    --accent-hover: #14B8A6;
-    --accent-soft: #102A28;
-    --writing: #818CF8;
+    --canvas: #0E0E13;
+    --surface: #16161E;
+    --surface-elevated: #1C1C26;
+    --surface-muted: #22222E;
+    --border: #2A2A37;
+    --border-accent: rgba(255, 61, 127, 0.36);
+    --ink: #F8F5F7;
+    --ink-secondary: #C6C1CE;
+    --ink-muted: #8E889B;
+    --accent: #FF3D7F;
+    --accent-coral: #FF6B81;
+    --accent-hover: #FF5590;
+    --accent-soft: rgba(255, 61, 127, 0.14);
+    --accent-ink: #FFFFFF;
+    --streak: #FF7849;
+    --success: #10B981;
+    --warning: #F59E0B;
+    --writing: #A78BFA;
   }
 
   html {
@@ -52,7 +66,7 @@
 }
 
 .font-display {
-  font-family: var(--font-display), Georgia, Cambria, serif;
+  font-family: var(--font-display), var(--font-sans), ui-sans-serif, sans-serif;
 }
 
 .font-mono-num {
@@ -61,8 +75,49 @@
 }
 
 .passage-prose {
-  font-family: var(--font-display), Georgia, Cambria, serif;
-  line-height: 1.78;
+  font-family: var(--font-prose), Georgia, Cambria, serif;
+  line-height: 1.76;
+}
+
+.rhetora-ambient-bg {
+  background-color: var(--canvas);
+  background-image:
+    radial-gradient(60% 42% at 92% 0%, rgba(255, 61, 127, 0.09) 0%, transparent 70%),
+    radial-gradient(45% 35% at 0% 100%, rgba(167, 139, 250, 0.06) 0%, transparent 70%);
+}
+
+.rhetora-hero-gradient {
+  background: linear-gradient(135deg, #FF2E73 0%, #FF4E83 52%, #FF7875 100%);
+  box-shadow: 0 20px 50px -24px rgba(255, 61, 127, 0.52);
+}
+
+.rhetora-btn-gradient {
+  background: linear-gradient(135deg, #FF3377 0%, #FF6482 100%);
+  box-shadow: 0 10px 26px -10px rgba(255, 61, 127, 0.65);
+}
+
+.rhetora-btn-gradient:hover:not(:disabled) {
+  background: linear-gradient(135deg, #FF4484 0%, #FF7490 100%);
+}
+
+.rhetora-streak-card {
+  background: linear-gradient(145deg, #FF6A3D 0%, #FF8E42 100%);
+  box-shadow: 0 12px 28px -14px rgba(255, 106, 61, 0.72);
+}
+
+.rhetora-card-glow {
+  border-color: var(--border-accent);
+  box-shadow: 0 0 0 1px rgba(255, 61, 127, 0.06), 0 18px 40px -28px rgba(255, 61, 127, 0.4);
+}
+
+.rhetora-level-card {
+  background: linear-gradient(160deg, #FFF5F9 0%, #F7F1FE 100%);
+  border-color: rgba(224, 24, 110, 0.22);
+}
+
+.dark .rhetora-level-card {
+  background: linear-gradient(160deg, rgba(255, 61, 127, 0.14) 0%, rgba(139, 92, 246, 0.12) 100%);
+  border-color: rgba(255, 61, 127, 0.24);
 }
 
 @media (prefers-reduced-motion: reduce) {

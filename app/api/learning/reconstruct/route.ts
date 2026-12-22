@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { extractJsonFromText, invokeAIProvider } from '@/lib/ai/gateway';
-import { getServerProviderKeys } from '@/lib/ai/provider-pool';
+import { getServerProviderKeys, parseUserSuppliedApiKeys } from '@/lib/ai/provider-pool';
 import type { AIProviderId } from '@/lib/rhetora/types';
 import type { ReconstructionRubricResult } from '@/lib/learning/types';
 
@@ -65,12 +65,28 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const chosen = selectAvailableProvider(body.preferredProvider);
+  const userApiKeyHeader = req.headers.get('x-rhetora-api-key')?.trim() || undefined;
+  const hasUserKey = parseUserSuppliedApiKeys(userApiKeyHeader).length > 0;
+  const chosen = hasUserKey
+    ? {
+        provider: body.preferredProvider ?? 'custom_openai',
+        model:
+          body.preferredModel && body.preferredModel !== 'auto'
+            ? body.preferredModel
+            : body.preferredProvider === 'gemini'
+              ? 'gemini-3.5-flash-lite'
+              : body.preferredProvider === 'anthropic'
+                ? 'claude-3-5-haiku-latest'
+                : body.preferredProvider === 'openai'
+                  ? 'gpt-4o-mini'
+                  : '',
+      }
+    : selectAvailableProvider(body.preferredProvider);
   if (!chosen) {
     return NextResponse.json({
       ok: false,
       degraded: true,
-      reason: 'Tidak ada API key penyedia AI aktif di server — gunakan evaluasi rubrik deterministik lokal.',
+      reason: 'Tidak ada API key penyedia AI aktif — gunakan evaluasi rubrik deterministik lokal.',
     });
   }
 
@@ -104,6 +120,7 @@ ${learnerResponse}
       taskWeight: 'light',
       allowModelFallback: true,
       customBaseUrl: body.customBaseUrl,
+      overrideApiKeys: userApiKeyHeader,
       systemInstruction,
       prompt,
       timeoutMs: 22_000,

@@ -10,10 +10,20 @@ import {
 } from './gemini-pool';
 import {
   parseProviderKeyPoolFromEnv,
+  parseUserSuppliedApiKeys,
   resolveProviderModelsForCall,
+  sanitizeSecretFromText,
   ZeroWaitProviderPool,
 } from './provider-pool';
-import { MAX_FAILOVER_MODELS, MAX_POOL_KEYS, normalizeFailoverModels } from './tiers';
+import {
+  formatApiKeyHeader,
+  joinClientKeyList,
+  MAX_FAILOVER_MODELS,
+  MAX_POOL_KEYS,
+  normalizeFailoverModels,
+  parseClientKeyList,
+} from './tiers';
+import { classifyProviderPoolError } from './gateway';
 
 // Synthetic test tokens built dynamically solely for format & rotation tests
 function makeSyntheticAqKey(suffix: string): string {
@@ -328,3 +338,94 @@ test('invalid key is skipped immediately and remaining cooldown is reported when
     /40 dtk/
   );
 });
+
+test('BYOK key parsing, header formatting, and error redaction behave safely', () => {
+  const k1 = makeSyntheticSkKey('byok_one');
+  const k2 = 'custom-token-abc_1234';
+  const header = formatApiKeyHeader(` ${k1}\n${k2}; MY_GEMINI_API_KEY `);
+  assert.equal(header, `${k1},${k2},MY_GEMINI_API_KEY`);
+
+  const parsed = parseUserSuppliedApiKeys(header);
+  assert.equal(parsed.length, 2); // placeholder filtered out
+  assert.equal(parsed[0].slot, 1);
+  assert.equal(parsed[1].slot, 2);
+
+  // Reject whitespace/control chars inside single tokens
+  assert.equal(parseUserSuppliedApiKeys('bad token with spaces').length, 0);
+  assert.equal(parseUserSuppliedApiKeys('short').length, 0);
+
+  // Redact echoed key from upstream error text
+  const redacted = sanitizeSecretFromText(`HTTP 401: invalid key ${k1}`, parsed);
+  assert.equal(redacted.includes(k1), false);
+  assert.equal(redacted.includes('[REDACTED]'), true);
+});
+
+test('priority strategy tries Slot #1..#6 sequentially on same model and emits secret-free trace', async () => {
+  const pool = new ZeroWaitProviderPool();
+  const rawKeys = Array.from({ length: 6 }, (_, i) => makeSyntheticSkKey(`prio${i + 1}`));
+  const keys = parseUserSuppliedApiKeys(rawKeys.join(','));
+  const now = 3_000_000;
+  const visited: string[] = [];
+
+  const res = await pool.execute({
+    keys,
+    models: ['primary-model', 'backup-model'],
+    strategy: 'priority',
+    nowFn: () => now,
+    classifyError: classifyProviderPoolError,
+    run: async (key, model) => {
+      visited.push(`${model}#${key.slot}`);
+      if (model === 'primary-model' && key.slot === 1) throw new Error('HTTP 402 insufficient_quota');
+      if (model === 'primary-model' && key.slot === 2) throw new Error('fetch failed ECONNRESET');
+      if (model === 'primary-model' && key.slot === 3) throw new Error('429 rate_limit exceeded');
+      if (model === 'primary-model' && key.slot === 4) throw new Error('HTTP 401 invalid_api_key');
+      if (model === 'primary-model' && key.slot === 5) return 'ok-slot-5';
+      return 'unexpected';
+    },
+  });
+
+  assert.deepEqual(visited, [
+    'primary-model#1',
+    'primary-model#2',
+    'primary-model#3',
+    'primary-model#4',
+    'primary-model#5',
+  ]);
+  assert.equal(res.slotUsed, 5);
+  assert.equal(res.modelUsed, 'primary-model');
+  assert.equal(res.modelFallbackUsed, false);
+  assert.equal(res.failovers, 4);
+  assert.deepEqual(
+    res.attemptsTrace.map((t) => ({ slot: t.slot, status: t.status, reasonKind: t.reasonKind })),
+    [
+      { slot: 1, status: 'failed', reasonKind: 'quota_exhausted' },
+      { slot: 2, status: 'failed', reasonKind: 'transient' },
+      { slot: 3, status: 'failed', reasonKind: 'rate_limit' },
+      { slot: 4, status: 'failed', reasonKind: 'invalid_key' },
+      { slot: 5, status: 'ok', reasonKind: undefined },
+    ]
+  );
+
+  // Trace must never leak raw API keys
+  const serializedTrace = JSON.stringify(res.attemptsTrace);
+  for (const raw of rawKeys) {
+    assert.equal(serializedTrace.includes(raw), false);
+  }
+
+  // Slot #4 auto-recovers after 5-minute TTL, and clearStateForKeys resets cooldown immediately
+  assert.equal(pool.isSlotModelReady(keys[3].fingerprint, 'primary-model', now + 60_000), false);
+  assert.equal(pool.isSlotModelReady(keys[3].fingerprint, 'primary-model', now + 5 * 60_000 + 1), true);
+  assert.equal(pool.isSlotModelReady(keys[0].fingerprint, 'primary-model', now + 60_000), false);
+  pool.clearStateForKeys([keys[0].fingerprint]);
+  assert.equal(pool.isSlotModelReady(keys[0].fingerprint, 'primary-model', now + 60_000), true);
+});
+
+test('parseClientKeyList and joinClientKeyList deduplicate and cap at 6 keys', () => {
+  const keys = Array.from({ length: 8 }, (_, i) => makeSyntheticSkKey(`ui${i + 1}`));
+  const raw = `${keys[0]}\n${keys[1]}, ${keys[0]}; ${keys[2]}\n${keys[3]}\n${keys[4]}\n${keys[5]}\n${keys[6]}\n${keys[7]}`;
+  const parsed = parseClientKeyList(raw);
+  assert.equal(parsed.length, 6);
+  assert.deepEqual(parsed, keys.slice(0, 6));
+  assert.equal(joinClientKeyList(['', ...parsed, '']), keys.slice(0, 6).join('\n'));
+});
+

@@ -288,6 +288,9 @@ export interface AISettingsPersisted {
   customBaseUrl: string;
   defaultProvider: AIProviderId;
   failoverModels?: Partial<Record<AIProviderId, string[]>>;
+  clientApiKeys?: Partial<Record<AIProviderId, string>>;
+  rememberApiKeys?: boolean;
+  poolStrategy?: 'priority' | 'round_robin';
 }
 
 export interface GenerationParams {

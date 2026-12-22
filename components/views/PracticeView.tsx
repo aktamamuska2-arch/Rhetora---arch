@@ -518,14 +518,14 @@ export function PracticeView({
                         <button
                           type="button"
                           onClick={() => void handleStartTargetedIntervention()}
-                          className="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-slate-950 font-semibold text-xs hover:opacity-90"
+                          className="px-3.5 py-2 rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] font-semibold text-xs hover:bg-[var(--accent-hover)]"
                         >
                           Mulai Latihan Terarah →
                         </button>
                       ) : (
                         <Link
                           href="/generator"
-                          className="px-3 py-1.5 rounded-lg border border-[var(--accent)] text-[var(--accent)] font-medium text-xs hover:bg-[var(--accent)]/10"
+                          className="px-3.5 py-2 rounded-xl border border-[var(--accent)] text-[var(--accent)] font-semibold text-xs hover:bg-[var(--accent-soft)]"
                         >
                           Buat Soal Tervalidasi →
                         </Link>
@@ -545,7 +545,7 @@ export function PracticeView({
                   type="button"
                   onClick={() => void submitReview()}
                   disabled={!isResponseReady(activeQuestion, draftAnswer)}
-                  className="px-5 py-2.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white dark:text-slate-950 text-sm font-semibold disabled:opacity-40"
+                  className="px-5 py-2.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] text-sm font-bold disabled:opacity-40"
                 >
                   Periksa Jawaban
                 </button>
@@ -556,7 +556,7 @@ export function PracticeView({
                       type="button"
                       onClick={() => void handleRequestDiagnosis()}
                       disabled={diagnosing}
-                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg border border-[var(--border)] hover:border-[var(--accent)] text-xs font-medium text-[var(--ink)] disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-[var(--border)] hover:border-[var(--accent)] text-xs font-semibold text-[var(--ink)] disabled:opacity-50"
                     >
                       {diagnosing ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -569,7 +569,7 @@ export function PracticeView({
                   <button
                     type="button"
                     onClick={() => setActiveQuestion(null)}
-                    className="px-5 py-2.5 rounded-lg bg-[var(--ink)] text-[var(--surface)] text-sm font-semibold"
+                    className="px-5 py-2.5 rounded-xl bg-[var(--ink)] text-[var(--surface)] text-sm font-bold"
                   >
                     Selesai Tinjau
                   </button>
@@ -594,26 +594,26 @@ export function PracticeView({
       transition={{ duration: 0.22 }}
       className="flex flex-col gap-7"
     >
-      <header className="flex flex-col xl:flex-row xl:items-end justify-between gap-4 border-b border-[var(--border)] pb-6">
+      <header className="flex flex-col xl:flex-row xl:items-end justify-between gap-4 border-b border-[var(--border)] pb-5">
         <div className="min-w-0">
-          <p className="text-xs font-medium text-[var(--accent)] mb-1.5">
-            Hybrid Learning · Focus · Consolidation · Long-Term Retention
+          <p className="text-xs font-semibold text-[var(--accent)] mb-1">
+            Fokus · Ulasan Berjarak · Bank Soal
           </p>
-          <h1 className="font-display text-3xl font-semibold text-[var(--ink)] tracking-tight">
-            Practice &amp; Retention Hub
+          <h1 className="font-display text-3xl sm:text-4xl font-bold text-[var(--ink)] tracking-tight">
+            Practice Hub
           </h1>
-          <p className="text-sm text-[var(--ink-secondary)] mt-2 max-w-2xl">
-            Kelola jadwal pengulangan berjarak, baca teks secara utuh dan rekonstruksi maknanya, atau jelajahi bank soal tervalidasi.
+          <p className="text-sm text-[var(--ink-secondary)] mt-1.5 max-w-2xl">
+            Ulas skill yang perlu diperkuat, baca teks secara utuh, atau jelajahi bank soal tervalidasi.
           </p>
         </div>
 
-        <div className="inline-flex flex-wrap sm:flex-nowrap items-center p-1 rounded-lg bg-[var(--surface-muted)] border border-[var(--border)] self-start shrink-0">
+        <div className="inline-flex flex-wrap sm:flex-nowrap items-center gap-1 p-1 rounded-2xl bg-[var(--surface)] border border-[var(--border)] self-start shrink-0">
           <button
             type="button"
             onClick={() => setTab('hub')}
-            className={`px-3.5 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors ${
+            className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
               tab === 'hub'
-                ? 'bg-[var(--surface)] text-[var(--ink)] shadow-sm'
+                ? 'rhetora-btn-gradient text-white'
                 : 'text-[var(--ink-secondary)] hover:text-[var(--ink)]'
             }`}
           >
@@ -622,20 +622,20 @@ export function PracticeView({
           <button
             type="button"
             onClick={() => setTab('extensive')}
-            className={`px-3.5 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors ${
+            className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
               tab === 'extensive'
-                ? 'bg-[var(--surface)] text-[var(--ink)] shadow-sm'
+                ? 'rhetora-btn-gradient text-white'
                 : 'text-[var(--ink-secondary)] hover:text-[var(--ink)]'
             }`}
           >
-            Baca Ekstensif &amp; Rekonstruksi
+            Baca Utuh &amp; Ringkas
           </button>
           <button
             type="button"
             onClick={() => setTab('bank')}
-            className={`px-3.5 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors ${
+            className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
               tab === 'bank'
-                ? 'bg-[var(--surface)] text-[var(--ink)] shadow-sm'
+                ? 'rhetora-btn-gradient text-white'
                 : 'text-[var(--ink-secondary)] hover:text-[var(--ink)]'
             }`}
           >
@@ -647,18 +647,18 @@ export function PracticeView({
       {tab === 'hub' && (
         <div className="flex flex-col gap-6">
           {/* Spaced Long-Term Retention Queue */}
-          <section className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-6 flex flex-col gap-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <section className="bg-[var(--surface)] border rhetora-card-glow rounded-3xl p-6 flex flex-col gap-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h2 className="font-display text-xl font-semibold text-[var(--ink)] flex items-center gap-2">
+                <h2 className="font-display text-xl font-bold text-[var(--ink)] flex items-center gap-2">
                   <Repeat className="w-4 h-4 text-[var(--accent)]" aria-hidden="true" />
-                  <span>Antrean Long-Term Retention (Pengulangan Berjarak)</span>
+                  <span>Antrean Ulasan Berjarak</span>
                 </h2>
                 <p className="text-xs text-[var(--ink-secondary)] mt-1">
-                  Jadwal adaptif (1, 3, 7, 14, 30 hari) memperpanjang interval saat recall mandiri dan memperpendeknya bila terjadi kendala.
+                  Jadwal adaptif untuk memperpanjang interval recall mandiri: <span className="font-mono-num text-[var(--ink)]">1h → 3h → 7h → 14h → 30h</span>
                 </p>
               </div>
-              <span className="font-mono-num text-xs text-[var(--ink-muted)]">
+              <span className="font-mono-num text-xs text-[var(--ink-muted)] shrink-0">
                 {hybridOverview.retentionDueItems.length} jatuh tempo · {hybridOverview.retentionUpcomingItems.length} terjadwal
               </span>
             </div>
@@ -724,9 +724,9 @@ export function PracticeView({
           </section>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <section className="lg:col-span-7 bg-[var(--surface)] border border-[var(--border)] rounded-xl p-6 flex flex-col gap-4">
-              <h2 className="font-display text-xl font-semibold text-[var(--ink)]">
-                Rekomendasi Keterampilan &amp; Remediasi Prasyarat
+            <section className="lg:col-span-7 bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-6 flex flex-col gap-4">
+              <h2 className="font-display text-xl font-bold text-[var(--ink)]">
+                Rekomendasi Keterampilan
               </h2>
               {recommendations.length === 0 ? (
                 <div className="py-6 text-sm text-[var(--ink-secondary)] flex flex-col gap-3">
@@ -735,7 +735,7 @@ export function PracticeView({
                   </p>
                   <Link
                     href="/path"
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)] hover:underline"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)] hover:underline self-start"
                   >
                     Buka Jalur Belajar <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
@@ -747,8 +747,8 @@ export function PracticeView({
                     return (
                       <div key={rec.skillId} className="py-4 first:pt-0 last:pb-0 flex flex-col gap-2">
                         <div className="flex items-center justify-between gap-3">
-                          <h3 className="text-sm font-semibold text-[var(--ink)]">{rec.label}</h3>
-                          <span className="font-mono-num text-[11px] font-medium text-[var(--accent)]">
+                          <h3 className="text-sm font-bold text-[var(--ink)]">{rec.label}</h3>
+                          <span className="font-mono-num text-xs font-semibold text-[var(--warning)]">
                             {rec.state}
                           </span>
                         </div>
@@ -768,9 +768,9 @@ export function PracticeView({
                                   `Latihan Konteks Segar · ${rec.label}`
                                 )
                               }
-                              className="text-xs font-semibold text-[var(--accent)] hover:underline"
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[var(--surface-muted)] hover:bg-[var(--accent)] text-[var(--ink)] hover:text-white border border-[var(--border)] hover:border-transparent text-xs font-semibold transition-colors"
                             >
-                              Mulai latihan konteks segar →
+                              Latih Konteks Baru →
                             </button>
                           )}
                           {rem?.prerequisiteGroups[0] && (
@@ -790,14 +790,25 @@ export function PracticeView({
               )}
             </section>
 
-            <section className="lg:col-span-5 bg-[var(--surface)] border border-[var(--border)] rounded-xl p-6 flex flex-col gap-4">
-              <h2 className="font-display text-xl font-semibold text-[var(--ink)]">
+            <section className="lg:col-span-5 bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-6 flex flex-col gap-4">
+              <h2 className="font-display text-xl font-bold text-[var(--ink)]">
                 Tinjauan Kesalahan Terbaru
               </h2>
               {recentMistakes.length === 0 ? (
-                <p className="text-sm text-[var(--ink-secondary)] py-6 leading-relaxed">
-                  Tidak ada kesalahan yang menunggu ditinjau. Teruskan latihan lintas domain untuk menguji konsistensi pemahaman.
-                </p>
+                <div className="flex-1 flex flex-col items-center justify-center text-center py-8 px-4 gap-3">
+                  <div className="w-14 h-14 rounded-full bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center">
+                    <CheckCircle2 className="w-7 h-7 text-[var(--success)]" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <p className="font-display text-lg font-bold text-[var(--ink)]">Semua Bersih!</p>
+                    <p className="text-xs text-[var(--ink-secondary)] mt-1 max-w-xs leading-relaxed">
+                      Belum ada kesalahan yang perlu ditinjau. Lanjutkan latihan lintas domain untuk uji pemahamanmu.
+                    </p>
+                  </div>
+                  <span className="font-mono-num text-[11px] text-[var(--ink-muted)]">
+                    Tidak ada antrean tinjauan
+                  </span>
+                </div>
               ) : (
                 <div className="divide-y divide-[var(--border)]">
                   {recentMistakes.map(({ attempt, question }) => (
@@ -915,7 +926,7 @@ export function PracticeView({
               <button
                 type="submit"
                 disabled={searching}
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white dark:text-slate-950 text-xs font-semibold disabled:opacity-60 whitespace-nowrap shrink-0"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] text-xs font-bold disabled:opacity-60 whitespace-nowrap shrink-0"
               >
                 {searching && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 <span>Cari</span>

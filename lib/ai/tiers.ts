@@ -10,6 +10,25 @@ export type GeminiTierModel =
 
 export type GeminiTaskWeight = 'light' | 'medium' | 'heavy';
 
+export type PoolRoutingStrategy = 'priority' | 'round_robin';
+
+export interface PoolAttemptTrace {
+  slot: number;
+  model: string;
+  status: 'ok' | 'failed';
+  reasonKind?: string;
+  latencyMs: number;
+}
+
+export interface PoolSlotProbeResult {
+  slot: number;
+  format: KeyTokenFormat;
+  status: 'ready' | 'cooldown' | 'invalid' | 'error';
+  latencyMs: number;
+  message: string;
+  cooldownRemainingSec?: number;
+}
+
 export type KeyTokenFormat =
   | 'aq_token'
   | 'aiza_token'
@@ -197,6 +216,46 @@ export function normalizeFailoverModels(
     if (out.length >= MAX_FAILOVER_MODELS) break;
   }
   return out;
+}
+
+/**
+ * Normalizes a single or multi-key string for safe transmission via the
+ * x-rhetora-api-key request header (comma-separated, no CRLF or control chars).
+ */
+export function formatApiKeyHeader(raw: string | undefined | null): string {
+  if (!raw) return '';
+  return raw
+    .split(/[\r\n,;]+/g)
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0 && !/[\x00-\x1f\x7f\s]/.test(part))
+    .slice(0, MAX_POOL_KEYS)
+    .join(',');
+}
+
+/**
+ * Splits a raw multi-key text (newline/comma/semicolon separated) into unique
+ * trimmed key entries, capped at MAX_POOL_KEYS (6).
+ */
+export function parseClientKeyList(raw: string | undefined | null): string[] {
+  if (!raw) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of raw.split(/[\r\n,;]+/g)) {
+    const trimmed = part.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+    if (out.length >= MAX_POOL_KEYS) break;
+  }
+  return out;
+}
+
+export function joinClientKeyList(keys: readonly string[]): string {
+  return keys
+    .map((k) => k.trim())
+    .filter(Boolean)
+    .slice(0, MAX_POOL_KEYS)
+    .join('\n');
 }
 
 export function resolveGenerationModelTier(params: {

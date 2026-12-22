@@ -7,11 +7,17 @@ export function ProgressRing({
   size = 44,
   strokeWidth = 3.5,
   label,
+  trackColor = 'var(--border)',
+  strokeColor = 'var(--accent)',
+  textColor = 'var(--ink)',
 }: {
   percent: number;
   size?: number;
   strokeWidth?: number;
   label?: string;
+  trackColor?: string;
+  strokeColor?: string;
+  textColor?: string;
 }) {
   const clamped = Math.max(0, Math.min(100, percent));
   const radius = (size - strokeWidth) / 2;
@@ -30,7 +36,7 @@ export function ProgressRing({
           cy={size / 2}
           r={radius}
           fill="none"
-          stroke="var(--border)"
+          stroke={trackColor}
           strokeWidth={strokeWidth}
         />
         <circle
@@ -38,7 +44,7 @@ export function ProgressRing({
           cy={size / 2}
           r={radius}
           fill="none"
-          stroke="var(--accent)"
+          stroke={strokeColor}
           strokeWidth={strokeWidth}
           strokeLinecap="round"
           strokeDasharray={circumference}
@@ -46,7 +52,10 @@ export function ProgressRing({
           className="transition-[stroke-dashoffset] duration-300"
         />
       </svg>
-      <span className="absolute font-mono-num text-[11px] font-semibold text-[var(--ink)]">
+      <span
+        className="absolute font-mono-num text-[11px] font-semibold"
+        style={{ color: textColor }}
+      >
         {Math.round(clamped)}%
       </span>
     </div>

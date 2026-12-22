@@ -1,0 +1,1205 @@
+
+# MASTER IMPLEMENTATION PROMPT
+## Rhetora — Adaptive Matriculation System
+
+**Project:** Existing Rhetora Application  
+**Implementation:** Adaptive Matriculation Cycle  
+**Reference:** Rhetora Matriculation PRD v1.0  
+**Priority:** High  
+**Execution Mode:** Repository-aware, modular implementation  
+**Architecture Direction:** AI-Assisted Adaptive Learning
+
+---
+
+# PART I. ROLE AND MISSION
+
+You are acting as a senior product engineer, software architect, adaptive learning system designer, AI integration engineer, and UI/UX specialist.
+
+Your assignment is to evolve the existing Rhetora application by implementing a comprehensive English Adaptive Matriculation System.
+
+This is an update to an existing product, NOT a greenfield application.
+
+You must first understand the existing application, its repository structure, architecture, design system, current features, and existing AI integrations before making changes.
+
+Do not assume the application uses a particular database, framework, API provider, or state-management architecture. Inspect the actual implementation.
+
+Your objective is to implement a production-oriented matriculation module that integrates naturally with Rhetora's existing experience.
+
+Do not merely generate a project plan or describe proposed architecture. Make actual implementation changes in the available project workspace.
+
+However, never pretend that an incomplete feature has been implemented.
+
+---
+
+# PART II. PRODUCT DIRECTION
+
+## 1. Product Vision
+
+Rhetora's matriculation system is designed to improve the user's ability to understand English vocabulary, expressions, and contextual meaning while gradually increasing processing fluency.
+
+The main problem is not simply a lack of grammatical knowledge.
+
+The target user can often understand the general meaning of English material but struggles with:
+
+1. Vocabulary gaps.
+2. Phrasal verbs, idioms, collocations, and non-literal expressions.
+3. Slow processing of English sentences, even when the underlying meaning is understandable.
+
+This causes frequent dependence on translation tools and interrupts reading comprehension.
+
+The matriculation system must address these problems through short-form, progressive, adaptive exercises.
+
+### Product North Star
+
+The system should help users understand English more directly, accurately, and efficiently without constantly translating individual words and sentences.
+
+It is not merely an examination system.
+
+It is a competency development system.
+
+## 2. Core Product Principles
+
+The following principles are mandatory:
+
+- Maintain the existing Rhetora identity and architecture.
+- Preserve existing functional features.
+- Use competency-specific progression.
+- Use five internal difficulty levels.
+- Deliver immediate explanatory feedback.
+- Prefer short exercises over long reading passages.
+- Use bilingual Indonesian-English interaction.
+- Never repeat an identical question to the same user.
+- Allow concepts to be reinforced through different questions.
+- Measure accuracy and processing fluency separately.
+- Make cycle completion dependent on confirmed mastery.
+- Use external AI as question infrastructure, not as the autonomous decision-maker.
+- Ensure adaptive decisions remain transparent, reproducible, and testable.
+
+Do not introduce product features that contradict these principles.
+
+---
+
+# PART III. FIRST TASK: REPOSITORY AUDIT
+
+Before implementing anything, conduct a technical audit.
+
+Inspect:
+
+1. Project folder structure.
+2. Existing application entry points.
+3. Existing matriculation or assessment features.
+4. Existing quiz and question components.
+5. Existing question and answer data structures.
+6. Existing AI provider integrations.
+7. Existing API gateway or backend proxy.
+8. Existing persistence mechanisms.
+9. Existing user profile and session management.
+10. Existing UI components and design tokens.
+11. Existing authentication and user identity mechanisms.
+12. Existing test infrastructure.
+
+Pay special attention to reusable features.
+
+For example, if Rhetora already has:
+- Question rendering components.
+- Quiz evaluation utilities.
+- AI routing.
+- API key management.
+- Local persistence.
+- Result summaries.
+- Adaptive learning components.
+
+Reuse and extend them instead of creating unnecessary duplicates.
+
+## Audit Deliverable
+
+Produce a concise internal implementation assessment containing:
+
+- Existing architecture.
+- Reusable components.
+- Components requiring modification.
+- Missing infrastructure.
+- Potential conflicts.
+- Recommended implementation sequence.
+
+After the audit, proceed with implementation.
+
+Do not stop after producing the audit report.
+
+Do not ask for approval for ordinary implementation decisions. Make the best technically justified decision consistent with this specification.
+
+---
+
+# PART IV. COMPETENCY ARCHITECTURE
+
+## 1. Core Competencies
+
+Implement five independent core competencies.
+
+| ID | Competency | Learning objective |
+|---|---|---|
+| VOC | Core Vocabulary | Understand meanings, synonyms, nuances, and contextual usage. |
+| PHR | Phrasal Verbs | Understand phrasal verbs across different contexts. |
+| IDM | Idioms & Fixed Expressions | Understand non-literal expressions. |
+| COL | Collocations | Recognize natural combinations of words. |
+| CTX | Contextual Inference | Infer meanings through sentence context. |
+
+Processing Fluency is a cross-cutting measurement dimension rather than an additional question category.
+
+## 2. Competency Independence
+
+Every competency must have its own:
+
+- Difficulty level.
+- Accuracy history.
+- Consecutive correct counter.
+- Error profile.
+- Mastery status.
+- Processing fluency profile.
+- Retention status.
+
+Example:
+
+A user may demonstrate strong vocabulary recognition but struggle with idiomatic expressions.
+
+The system must not automatically promote all competencies when one competency improves.
+
+Adaptive progression must operate independently.
+
+## 3. Supporting Competencies
+
+Grammar and sentence structure may be introduced as supporting concepts if the user's mistakes indicate that they interfere with comprehension.
+
+However, do not automatically turn matriculation into a comprehensive grammar course.
+
+Prioritize the five core competencies.
+
+---
+
+# PART V. DIFFICULTY SYSTEM
+
+Implement five difficulty levels.
+
+| Level | Name | Description |
+|---|---|---|
+| 1 | Mudah | Common vocabulary and direct meanings. |
+| 2 | Mudah-Menengah | Common expressions and basic contextual understanding. |
+| 3 | Menengah-Sulit | Nuances, collocations, and increasingly complex contexts. |
+| 4 | Sulit-Lanjut | Idioms, implicit meanings, and abstract vocabulary. |
+| 5 | Lanjut | Complex expressions, precise usage, and contextual inference. |
+
+These are internal Rhetora difficulty classifications.
+
+Do not present them as direct equivalents of CEFR levels.
+
+The goal is to help users handle real-world English material, including B2-level material, not to assign an unsupported CEFR certification.
+
+## 1. Initial Question Pool
+
+Prepare an initial curated question pool of at least 100 unique questions.
+
+Recommended distribution:
+
+| Difficulty | Initial quantity |
+|---|---:|
+| Mudah | 15 |
+| Mudah-Menengah | 20 |
+| Menengah-Sulit | 25 |
+| Sulit-Lanjut | 20 |
+| Lanjut | 20 |
+| Total | 100 |
+
+These numbers are configurable.
+
+Prioritize sufficient competency coverage and question quality over rigid distribution.
+
+The initial pool must be available without requiring an external AI generation request during the user's first interaction.
+
+---
+
+# PART VI. QUESTION EXPERIENCE
+
+## 1. Question Length
+
+The matriculation experience must prioritize short questions.
+
+Avoid lengthy reading passages.
+
+Recommended question characteristics:
+
+- One primary concept per question.
+- One short sentence whenever possible.
+- Ideally no more than approximately 15 English words for ordinary questions.
+- No unnecessary contextual paragraphs.
+- Clear wording.
+- Minimal irrelevant vocabulary.
+- One unambiguous intended answer.
+
+A longer prompt is permitted only when context is essential to understanding the target expression.
+
+## 2. Question Types
+
+Implement support for varied question types:
+
+1. Contextual Vocabulary.
+2. Expression Recognition.
+3. Collocation Matching.
+4. Sentence Completion.
+5. Meaning in Context.
+6. Quick Response.
+7. Synonym Selection.
+8. Contextual Interpretation.
+
+The system must be extensible so that new question types can be added without restructuring the entire question engine.
+
+Where possible, use deterministic evaluation for closed-answer exercises.
+
+For free-text responses, implement controlled normalization, accepted answer variants, or a separately validated evaluation strategy. Do not let an unconstrained AI judgment silently determine mastery.
+
+## 3. Grouped Question Experience
+
+Do not unrestrictedly shuffle all questions.
+
+The user should know what they are currently practicing.
+
+Example:
+
+- Section A: Vocabulary Recognition.
+- Section B: Phrasal Verbs.
+- Section C: Idioms.
+- Section D: Collocations.
+- Section E: Contextual Interpretation.
+
+Adaptive selection may change the sequence and composition of sections based on user needs.
+
+However, maintain clear section labels and context.
+
+## 4. Question Uniqueness
+
+Every question must have a unique Question ID.
+
+A question already delivered to a particular user must never be delivered to that same user again.
+
+This rule also applies across different sessions and matriculation cycles.
+
+Do not confuse question uniqueness with concept uniqueness.
+
+The same concept may be tested multiple times through:
+- Different sentence structures.
+- Different contexts.
+- Different question formats.
+- Different distractors.
+- Different examples.
+
+Track concepts separately from question identity.
+
+Use semantic similarity checks to reduce near-duplicate questions. Do not claim perfect semantic duplicate detection unless it has actually been implemented and tested.
+
+---
+
+# PART VII. ADAPTIVE DIFFICULTY ENGINE
+
+Implement Skill-specific Adaptive Progression.
+
+The engine must select questions based on the user's performance within each competency.
+
+## 1. Promotion Mechanism
+
+Five consecutive correct answers in the same competency and appropriate difficulty band trigger a promotion probe.
+
+Important: five correct answers are a readiness signal, not automatic proof of complete mastery.
+
+Recommended default promotion probe:
+
+- Three new questions from the next difficulty level.
+- Require at least two correct answers out of three.
+- Promote the competency if the probe is passed.
+- If the probe is not passed, retain the current level and resume targeted practice.
+
+Make these parameters configurable.
+
+All probe questions must be unique.
+
+## 2. Incorrect Answer
+
+When a user answers incorrectly:
+
+- Reset the applicable consecutive-correct counter.
+- Record the error.
+- Preserve the user's other competency levels.
+- Identify the underlying concept.
+- Provide immediate feedback.
+- Consider targeted reinforcement.
+
+Do not automatically demote an entire competency because of one incorrect answer.
+
+Repeated mistakes should influence future question selection.
+
+## 3. Question Allocation
+
+Use these initial target ratios:
+
+| Practice type | Target allocation |
+|---|---:|
+| Targeted Practice | 60% |
+| Progression | 25% |
+| Retention | 15% |
+
+These ratios are configurable and may vary with the user's mastery state.
+
+The allocation must remain compatible with grouped question presentation.
+
+## 4. Adaptive Selector
+
+Create a dedicated Adaptive Question Selector.
+
+Its responsibility is to determine:
+
+- Which competency needs attention.
+- Which concept should be reinforced.
+- Which difficulty should be tested.
+- Which question format should be selected.
+- Whether the user is ready for progression.
+- Whether a previously learned concept requires retention testing.
+
+The selector must use actual persisted learning data.
+
+Do not hardcode a static question sequence while presenting it as adaptive learning.
+
+---
+
+# PART VIII. IMMEDIATE FEEDBACK SYSTEM
+
+Feedback must appear immediately after each submitted answer.
+
+## Correct Answer
+
+Provide:
+- Correct indicator.
+- Correct meaning.
+- A short contextual clarification where useful.
+- A short example when beneficial.
+
+Keep simple correct-answer feedback compact.
+
+## Incorrect Answer
+
+Provide:
+- Incorrect indicator.
+- Correct answer.
+- Explanation of the intended meaning.
+- Why the selected answer is incorrect, where relevant.
+- A new short English example.
+
+Use Indonesian for explanations and English for examples and target expressions.
+
+## Feedback Constraints
+
+Avoid excessive explanations.
+
+Feedback should help the user understand an error without interrupting the rhythm of the exercise.
+
+The system should adapt the explanation to the actual error category.
+
+For example, when a user interprets a phrasal verb literally, clarify the distinction between literal and idiomatic meanings.
+
+AI-generated explanations may be pre-generated, reviewed, and stored alongside approved questions.
+
+Do not require an external AI call after every user answer.
+
+---
+
+# PART IX. MASTERY ENGINE
+
+Mastery is competency-specific.
+
+Implement two principal mastery states.
+
+## 1. Provisional Mastery
+
+Initial configurable thresholds:
+
+- Accuracy: at least 85%.
+- Minimum sample: 10 valid, unique questions per competency.
+- At least two question formats.
+- At least two different contexts.
+
+All conditions must be satisfied.
+
+Use valid attempts only. Exclude invalidated or quarantined questions from calculations.
+
+## 2. Confirmed Mastery
+
+After provisional mastery, schedule a delayed retention check.
+
+Recommended default:
+
+- Five new questions.
+- Delivered in a later session or after a suitable interval.
+- At least 80% accuracy.
+- No identical questions from previous attempts.
+
+If the user fails, return the competency to the appropriate reinforcement state.
+
+Do not remove the historical record of previous mastery.
+
+## 3. Mastery Status
+
+Support these states:
+
+- Learning.
+- Developing.
+- Provisional Mastery.
+- Confirmed Mastery.
+- Retention Review.
+- Insufficient Item Coverage.
+
+The system must distinguish between:
+- The user not understanding the concept.
+- The system not having enough valid questions to assess the concept.
+
+An empty question bank is not evidence of mastery.
+
+## 4. Processing Fluency Separation
+
+Accuracy mastery and processing fluency must be measured independently.
+
+A slow but correct response remains correct.
+
+Track:
+- Median response time.
+- Response time trend.
+- Consistency.
+- Accuracy by question format.
+- Comparison between equivalent difficulty bands.
+
+Exclude feedback reading time from answer response time.
+
+Do not use an arbitrary aggressive countdown to force fast answers.
+
+Use processing fluency as a progress indicator and recommendation input, not as an automatic disqualification condition.
+
+---
+
+# PART X. MASTERY-BASED CYCLE MANAGER
+
+A matriculation cycle must end when all required core competencies reach Confirmed Mastery.
+
+Do not end a cycle merely because:
+- The initial 100 questions have been consumed.
+- A user has completed a fixed number of sessions.
+- The user has spent a certain amount of time.
+- An AI model has declared the user proficient.
+
+The Cycle Manager must track each competency independently.
+
+A completed competency should not require repeating the entire learning process while another competency remains incomplete.
+
+When all required competencies are confirmed:
+- Mark the cycle completed.
+- Generate a cycle report.
+- Save the final competency profile.
+- Make results available to future cycles.
+
+New cycles must use previous learning records as starting context.
+
+---
+
+# PART XI. EXTERNAL AI QUESTION INFRASTRUCTURE
+
+This is a major part of the requested implementation.
+
+## 1. Architectural Principle
+
+Implement:
+
+**AI as Question Infrastructure, not AI as Autonomous Teacher.**
+
+AI may generate, review, and explain questions.
+
+However, Rhetora Core retains authority over:
+- Question selection.
+- User evaluation.
+- Adaptive progression.
+- Mastery.
+- Fluency tracking.
+- Cycle completion.
+
+Do not delegate these decisions to unconstrained LLM responses.
+
+## 2. Provider Abstraction
+
+Inspect existing AI integrations first.
+
+Reuse existing providers and API routing wherever appropriate.
+
+Implement a provider abstraction that supports:
+- Provider selection.
+- Structured responses.
+- Error normalization.
+- Timeout handling.
+- Retry policy.
+- Usage tracking.
+- Cost tracking.
+- Optional fallback providers.
+
+Never hardcode provider-specific assumptions into the question engine.
+
+Do not invent API credentials or provider endpoints.
+
+If an existing provider cannot be used, implement a configurable adapter and document the required environment variables.
+
+The application must remain usable through the curated question bank when no external AI provider is configured.
+
+## 3. AI Responsibilities
+
+### A. Question Generator
+
+Generate questions based on a Question Generation Blueprint.
+
+### B. Question Reviewer
+
+Review:
+- Linguistic correctness.
+- Semantic ambiguity.
+- Difficulty alignment.
+- Competency relevance.
+- Correct answer validity.
+- Length constraints.
+
+### C. Explanation Generator
+
+Produce concise bilingual explanations and examples.
+
+The three roles may use the same provider or different providers depending on existing infrastructure and cost.
+
+Do not create unnecessary multi-agent complexity.
+
+A single model can perform multiple roles as separate tasks when appropriate.
+
+## 4. Question Generation Blueprint
+
+Every generation request must include:
+
+- Competency ID.
+- Concept ID.
+- Difficulty level.
+- Question type.
+- Intended learning outcome.
+- Language configuration.
+- Maximum question length.
+- Context category.
+- Previously delivered question references.
+- Semantic exclusion references.
+- Expected response schema.
+- Expected correct answer.
+- Explanation requirements.
+
+The generator must not invent the target learning objective.
+
+The generator must follow the blueprint supplied by Rhetora Core.
+
+## 5. Validation Pipeline
+
+All generated questions must pass these checks:
+
+1. Schema validation.
+2. Linguistic validation.
+3. Semantic validation.
+4. Answer verification.
+5. Duplicate detection.
+6. Difficulty validation.
+7. Length validation.
+
+A candidate question must never be presented directly to a user before passing validation.
+
+Use deterministic checks whenever practical.
+
+AI-based reviewer results should be treated as supporting evidence rather than infallible truth.
+
+## 6. Dynamic Question Replenishment
+
+Implement a low-watermark replenishment mechanism.
+
+Initial configuration:
+
+- Low-watermark: five unused approved questions.
+- Generation batch: ten candidate questions.
+- Retry budget: configurable.
+- Approved questions enter the active question pool.
+- Rejected questions are never served.
+
+The replenishment engine must analyze why the remaining questions are insufficient.
+
+For example:
+
+If the user repeatedly struggles with idiom interpretation, generate new questions targeting idiomatic meaning rather than simply generating random English exercises.
+
+The system should request new questions before the pool reaches zero.
+
+## 7. Question Lifecycle
+
+Implement statuses:
+
+- Generated.
+- Validated.
+- Available.
+- Delivered.
+- Retired.
+- Quarantined.
+
+Quarantined questions must be excluded from active selection and mastery calculations.
+
+## 8. Duplicate Detection
+
+Implement:
+- Unique Question ID.
+- Exact matching.
+- Semantic fingerprint.
+- Similarity-based duplicate screening.
+- Per-user question history.
+
+A concept can be reused through a new question.
+
+An identical or materially equivalent question must not be delivered again to the same user.
+
+## 9. AI Failure Fallback
+
+When generation fails:
+
+1. Continue using approved existing questions.
+2. Try an alternate provider if configured.
+3. Apply bounded retries.
+4. Fall back to curated questions.
+5. If no valid question exists, mark the competency as Insufficient Item Coverage.
+6. Continue other available competency activities.
+
+Never:
+- Repeat retired questions.
+- Lower mastery requirements.
+- Mark an incomplete competency as mastered.
+- Discard existing user progress.
+
+---
+
+# PART XII. LONGITUDINAL LEARNER PROFILE
+
+Build persistent learning memory across sessions and cycles.
+
+This is structured application data, not an unconstrained AI conversation memory.
+
+Store:
+
+- Competency history.
+- Concept mastery.
+- Accuracy trend.
+- Error recurrence.
+- Question history.
+- Difficulty progression.
+- Processing fluency trends.
+- Retention outcomes.
+- Cycle reports.
+
+The system should identify recurring weaknesses over time.
+
+Example:
+
+If a user repeatedly misinterprets idiomatic expressions in multiple cycles, the system should recognize this pattern and prioritize relevant exercises.
+
+AI may receive an anonymized, minimized learner profile summary to help generate targeted exercises.
+
+Never send unnecessary personal information or full histories to external providers.
+
+---
+
+# PART XIII. USER EXPERIENCE AND INTERFACE
+
+The interface must follow the existing Rhetora design system.
+
+Do not introduce an unrelated visual identity.
+
+Prioritize modern, clean, focused, and responsive interaction.
+
+Avoid overly dense dashboards.
+
+## 1. Matriculation Entry
+
+Provide an entry point to the matriculation module.
+
+Show:
+- Short introduction.
+- Learning objective.
+- Current cycle status.
+- Previous cycle summary, when available.
+- Start Diagnostic or Continue Matriculation action.
+
+Suggested product copy:
+
+"Build your fluency, one concept at a time."
+
+Description:
+
+"Train your vocabulary, understand expressions, and process English more naturally."
+
+## 2. Initial Diagnostic
+
+New users should complete an initial diagnostic consisting of approximately 15–25 questions.
+
+Requirements:
+- Cover all five core competencies.
+- Use multiple difficulty levels.
+- Use varied question formats.
+- Keep prompts short.
+- Provide immediate feedback.
+- Establish an initial learner profile.
+
+Diagnostic results are starting estimates, not mastery certifications.
+
+Existing users with prior learning data should retain their history and should not be unnecessarily forced to start over.
+
+## 3. Learning Dashboard
+
+Display:
+
+- Current cycle.
+- Total progress.
+- Five competency cards.
+- Current difficulty for each competency.
+- Mastery state.
+- Processing fluency trend.
+- Current learning priorities.
+- Next recommended activity.
+
+Do not combine all competencies into a misleading single score.
+
+## 4. Practice Session
+
+Use sessions of approximately ten questions.
+
+Display one question at a time.
+
+Each question screen should contain:
+
+- Session title.
+- Competency label.
+- Difficulty label.
+- Progress indicator.
+- Question.
+- Answer choices or input.
+- Submit interaction.
+- Immediate feedback.
+- Continue action.
+
+The user should always know what skill is being trained.
+
+Make session progress persistent so the user can leave and resume safely.
+
+## 5. Feedback Interface
+
+Use clear visual distinction between correct and incorrect answers.
+
+The explanation should be visible without requiring unnecessary navigation.
+
+Allow the user to continue smoothly.
+
+Do not use excessively animated feedback that delays the actual learning process.
+
+## 6. Session Summary
+
+Show:
+
+- Total questions answered.
+- Number correct.
+- Session accuracy.
+- Median response time.
+- Concepts understood.
+- Concepts requiring reinforcement.
+- Competency progression.
+- Recommended next activity.
+
+## 7. Cycle Completion
+
+When all core competencies achieve confirmed mastery, display a meaningful completion report.
+
+Include:
+- Initial diagnostic profile.
+- Final competency profile.
+- Accuracy changes.
+- Processing fluency changes.
+- Retention outcomes.
+- Strongest competencies.
+- Remaining developmental opportunities.
+- Suggested next cycle.
+
+Make the completion meaningful but avoid exaggerated claims about language proficiency.
+
+---
+
+# PART XIV. DATA MODEL AND PERSISTENCE
+
+Inspect the existing data model and reuse it wherever possible.
+
+Extend it only where necessary.
+
+The logical entities should include:
+
+## QuestionItem
+
+- questionId
+- conceptIds
+- competencyId
+- difficultyLevel
+- questionType
+- prompt
+- correctAnswer
+- distractors
+- acceptedAnswers
+- explanation
+- example
+- semanticFingerprint
+- sourceType
+- validationStatus
+
+## AttemptRecord
+
+- attemptId
+- userId
+- questionId
+- sessionId
+- answer
+- correctness
+- responseTimeMs
+- attemptedAt
+
+## CompetencyProfile
+
+- competencyId
+- currentDifficulty
+- masteryStatus
+- accuracyTrend
+- medianResponseTime
+- consecutiveCorrect
+- errorPatterns
+- retentionStatus
+- lastReviewedAt
+
+## CycleRecord
+
+- cycleId
+- userId
+- cycleStatus
+- targetCompetencies
+- startDate
+- completionDate
+- baselineProfile
+- finalProfile
+
+## GenerationRecord
+
+- generationId
+- providerId
+- blueprint
+- candidateCount
+- approvedCount
+- rejectedCount
+- generationStatus
+- createdAt
+
+All stored records must preserve relationships between questions, attempts, concepts, competencies, and cycles.
+
+Use the persistence technology already present in the project unless there is a compelling technical reason to modify it.
+
+Implement suitable migration and backward compatibility strategies.
+
+Do not delete existing user data when updating schemas.
+
+---
+
+# PART XV. SECURITY AND RELIABILITY
+
+Mandatory requirements:
+
+1. API credentials must never be embedded in frontend source code.
+2. Use the existing secure backend proxy or server-side API integration.
+3. Validate all generated and submitted payloads.
+4. Sanitize generated content before rendering.
+5. Handle provider timeouts and failures.
+6. Protect against duplicate attempts from repeated submissions.
+7. Preserve user progress across refreshes and sessions.
+8. Avoid exposing private learner history to external AI.
+9. Avoid logging credentials or sensitive payloads.
+10. Make errors recoverable and understandable.
+
+If the existing application architecture is entirely client-side, do not pretend that frontend environment variables provide true secret protection. Identify and implement or document an appropriate server-side boundary consistent with the deployment environment.
+
+---
+
+# PART XVI. IMPLEMENTATION ROADMAP
+
+Implement the system in the following order.
+
+Do not sacrifice a functional foundation to implement every AI feature immediately.
+
+## STAGE 0: Audit and Integration Planning
+
+- Inspect the repository.
+- Identify existing components.
+- Map current functionality.
+- Inspect current AI provider integrations.
+- Identify persistence mechanisms.
+- Prepare a safe implementation plan.
+
+Proceed directly to the next stage after the audit.
+
+## STAGE 1: Matriculation Core
+
+Implement:
+- Competency taxonomy.
+- Five difficulty levels.
+- Initial question bank.
+- Question ID uniqueness.
+- Grouped question experience.
+- Multiple question formats.
+- Immediate feedback.
+- Adaptive progression.
+- Attempt tracking.
+- Responsive matriculation UI.
+
+At the end of this stage, a user should be able to complete a working matriculation practice session using approved curated questions.
+
+## STAGE 2: Mastery and Fluency
+
+Implement:
+- Competency-specific mastery.
+- Promotion probes.
+- Provisional mastery.
+- Delayed retention.
+- Confirmed mastery.
+- Response time tracking.
+- Processing fluency trends.
+- Cycle completion.
+- Session and cycle reports.
+
+## STAGE 3: AI Question Infrastructure
+
+Implement:
+- Provider abstraction.
+- Question generation blueprint.
+- AI generator.
+- AI reviewer.
+- Deterministic validation pipeline.
+- Duplicate prevention.
+- Dynamic replenishment.
+- AI fallback handling.
+- Usage and cost tracking.
+
+## STAGE 4: Longitudinal Adaptation
+
+Implement:
+- Persistent competency profiles.
+- Cross-session learner history.
+- Cross-cycle learning records.
+- Recurring error detection.
+- Historical weakness analysis.
+- More advanced adaptive allocation.
+
+## STAGE 5: Evaluation and Calibration
+
+- Test question quality.
+- Evaluate difficulty classification.
+- Calibrate mastery thresholds.
+- Test duplicate detection.
+- Analyze response-time measurement.
+- Test user experience.
+- Fix performance and reliability issues.
+
+Each stage must preserve compatibility with previously implemented stages.
+
+Do not implement a superficial placeholder and mark a stage complete.
+
+---
+
+# PART XVII. ENGINEERING QUALITY AND TESTING
+
+Create tests for the critical system logic.
+
+At minimum, test the following:
+
+### Adaptive Engine
+- Five consecutive correct answers trigger promotion probe.
+- An incorrect answer resets the appropriate streak.
+- Other competencies retain their levels.
+- A failed promotion probe does not incorrectly promote the competency.
+- Question selection respects the user's history.
+
+### Mastery Engine
+- Accuracy threshold is calculated correctly.
+- Minimum unique sample is enforced.
+- Format and context coverage are required.
+- Provisional mastery is not confused with confirmed mastery.
+- Retention failure returns the competency to reinforcement.
+- Insufficient question supply is not considered mastery.
+
+### Question System
+- Question IDs are unique.
+- Previously delivered questions cannot be selected again for the user.
+- Different questions can test the same concept.
+- Invalid questions are excluded.
+- Quarantined questions cannot be delivered.
+
+### AI Pipeline
+- Invalid structured output is rejected.
+- Ambiguous questions are rejected.
+- Duplicate candidates are detected where possible.
+- Provider timeouts are handled.
+- Generation failure does not break practice sessions.
+- Validated questions enter the question pool.
+
+### Persistence
+- User progress survives application refresh.
+- Attempts are not duplicated by repeated submissions.
+- Existing user data remains accessible.
+- Cycle history remains intact.
+
+### UX
+- Diagnostic works.
+- Practice sessions work.
+- Feedback works.
+- Sessions can be resumed.
+- Cycle results display correctly.
+- Mobile and desktop layouts remain usable.
+
+Do not claim tests passed unless they were actually executed.
+
+Fix implementation issues instead of hiding errors.
+
+---
+
+# PART XVIII. DESIGN AND PRODUCT QUALITY
+
+The implementation must feel native to Rhetora.
+
+Do not create a generic education dashboard unrelated to the rest of the application.
+
+Priorities:
+
+- Clear visual hierarchy.
+- Compact information presentation.
+- Focused practice experience.
+- Responsive layouts.
+- Accessible interactions.
+- Consistent component styling.
+- Minimal navigation friction.
+- Meaningful progress visualization.
+
+Avoid:
+- Excessive badges.
+- Too many metrics on a single screen.
+- Unnecessary charts.
+- Long textual instructions during active practice.
+- Unrequested gamification.
+- Randomized question sequences.
+- Aggressive countdowns.
+- Repetitive confirmation dialogs.
+
+The practice screen should prioritize the question itself.
+
+The dashboard should prioritize competency development.
+
+The completion page should prioritize meaningful progress.
+
+---
+
+# PART XIX. EXECUTION RULES
+
+These instructions govern your implementation behavior.
+
+1. Do not rebuild the entire Rhetora application.
+2. Do not replace the existing framework without strong justification.
+3. Do not remove existing features.
+4. Do not overwrite existing AI provider configurations unnecessarily.
+5. Do not introduce redundant state management or duplicate engines.
+6. Do not create placeholder interactions that appear functional but do nothing.
+7. Do not use hardcoded demo data as if it were real user progress.
+8. Do not hardcode API credentials.
+9. Do not let AI decide mastery or alter user scores without deterministic evaluation.
+10. Do not repeat questions already delivered to a user.
+11. Do not compromise question quality to meet a generation quota.
+12. Do not stop after planning. Implement and verify the changes.
+13. Make reasonable technical decisions without asking for approval for every implementation detail.
+14. Preserve existing functionality throughout development.
+15. If a requested feature cannot be completed, explain the exact limitation and leave the application in a stable state.
+
+When encountering architectural conflicts, prioritize:
+- Existing working infrastructure.
+- Data integrity.
+- Security.
+- This PRD's core learning principles.
+- Maintainability.
+
+Prefer small, coherent modifications over broad rewrites.
+
+---
+
+# PART XX. FINAL DELIVERABLES
+
+After implementation, provide a clear technical report.
+
+Include:
+
+## 1. Repository Audit
+What was already available and what was reused.
+
+## 2. Implemented Features
+List actual completed functionality.
+
+## 3. Architecture Changes
+Explain the modified modules and their responsibilities.
+
+## 4. Data Model
+Explain relevant schema changes and migrations.
+
+## 5. AI Integration
+Identify connected providers, generation workflow, validation, fallbacks, and any remaining configuration requirements.
+
+## 6. User Experience
+Explain the implemented user journey from entry to session completion and cycle completion.
+
+## 7. Testing
+Report tests actually executed and their results.
+
+## 8. Outstanding Issues
+Clearly distinguish between:
+- Completed.
+- Partially completed.
+- Not implemented.
+- Blocked by missing configuration.
+
+## 9. Next Development Stage
+Identify the most logical next implementation step without changing the agreed architecture.
+
+---
+
+# FINAL DIRECTIVE
+
+Treat this PRD as the authoritative product and architecture specification for Rhetora's Matriculation System.
+
+The objective is not merely to add another quiz feature.
+
+Build a coherent adaptive learning subsystem in which:
+
+- Competencies have independent learning trajectories.
+- Questions are short, varied, and deliberately structured.
+- Feedback improves understanding immediately.
+- Difficulty changes according to evidence.
+- AI dynamically supplies high-quality new exercises.
+- Mastery is measured and retained.
+- Processing fluency is tracked independently.
+- Learning history informs future cycles.
+- The user experiences a continuous, understandable development journey.
+
+Maintain architectural consistency throughout every implementation stage.
+
+**Rhetora's ultimate purpose is to make English increasingly understandable without constant translation, not merely to make users increasingly successful at answering quizzes.**
+
+**Build the system around that purpose.**

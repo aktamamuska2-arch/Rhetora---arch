@@ -5,8 +5,11 @@ import {
   getServerDefaultBaseUrlFromEnv,
   getServerDefaultModelsFromEnv,
   getServerProviderKeys,
+  parseUserSuppliedApiKeys,
   resolveProviderModelsForCall,
+  sanitizeSecretFromText,
   type PoolFailureKind,
+  type PoolKeyEntry,
 } from './provider-pool';
 import { normalizeFailoverModels, resolveGeminiModelForTask } from './tiers';
 import { AIGatewayError, type ProviderRequestOptions, type ProviderTextResponse } from './types';
@@ -41,10 +44,21 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
   });
 }
 
-function classifyProviderPoolError(err: unknown): { kind: PoolFailureKind; message: string } {
+export function classifyProviderPoolError(err: unknown): { kind: PoolFailureKind; message: string } {
   const raw = err instanceof Error ? err.message : String(err);
   const lower = raw.toLowerCase();
 
+  if (
+    lower.includes('402') ||
+    lower.includes('insufficient_quota') ||
+    lower.includes('insufficient credit') ||
+    lower.includes('insufficient balance') ||
+    lower.includes('billing') ||
+    lower.includes('payment_required') ||
+    lower.includes('credit')
+  ) {
+    return { kind: 'quota_exhausted', message: raw };
+  }
   if (
     lower.includes('429') ||
     lower.includes('resource_exhausted') ||
@@ -60,6 +74,7 @@ function classifyProviderPoolError(err: unknown): { kind: PoolFailureKind; messa
     lower.includes('invalid_api_key') ||
     lower.includes('incorrect api key') ||
     lower.includes('authentication_error') ||
+    lower.includes('unauthorized') ||
     lower.includes('http 401') ||
     lower.includes('401') ||
     lower.includes('permission_denied')
@@ -78,21 +93,58 @@ function classifyProviderPoolError(err: unknown): { kind: PoolFailureKind; messa
   if (
     lower.includes('timeout') ||
     lower.includes('aborted') ||
-    lower.includes('http 503') ||
-    lower.includes('http 502') ||
+    lower.includes('fetch failed') ||
+    lower.includes('econnreset') ||
+    lower.includes('etimedout') ||
+    lower.includes('enotfound') ||
+    lower.includes('socket') ||
+    lower.includes('network') ||
+    lower.includes('http 408') ||
     lower.includes('http 500') ||
-    lower.includes('overloaded')
+    lower.includes('http 502') ||
+    lower.includes('http 503') ||
+    lower.includes('http 504') ||
+    lower.includes('http 529') ||
+    lower.includes('bad gateway') ||
+    lower.includes('service unavailable') ||
+    lower.includes('overloaded') ||
+    lower.includes('respons kosong') ||
+    lower.includes('kosong.')
   ) {
     return { kind: 'transient', message: raw };
   }
   return { kind: 'fatal', message: raw };
 }
 
+function resolveCallKeys(
+  provider: ProviderRequestOptions['provider'],
+  overrideApiKeys?: string
+): { keys: PoolKeyEntry[]; source: 'byok' | 'server_env' } {
+  const userKeys = parseUserSuppliedApiKeys(overrideApiKeys);
+  if (userKeys.length > 0) {
+    return { keys: userKeys, source: 'byok' };
+  }
+  return { keys: getServerProviderKeys(provider), source: 'server_env' };
+}
+
 function normalizeUpstreamError(
   provider: ProviderRequestOptions['provider'],
-  err: unknown
+  err: unknown,
+  activeKeys: PoolKeyEntry[] = []
 ): AIGatewayError {
-  if (err instanceof AIGatewayError) return err;
+  const attemptsTrace =
+    err && typeof err === 'object' && 'attemptsTrace' in err
+      ? (err as { attemptsTrace?: ProviderTextResponse['attemptsTrace'] }).attemptsTrace
+      : undefined;
+
+  if (err instanceof AIGatewayError) {
+    const safeMsg = sanitizeSecretFromText(err.payload.message, activeKeys);
+    return new AIGatewayError({
+      ...err.payload,
+      message: safeMsg,
+      ...(attemptsTrace ? { attemptsTrace } : {}),
+    });
+  }
 
   if (err && typeof err === 'object' && 'code' in err && 'status' in err) {
     const poolCode = (err as { code?: string }).code;
@@ -102,7 +154,11 @@ function normalizeUpstreamError(
         code: 'RATE_LIMITED',
         provider,
         status: 429,
-        message: err instanceof Error ? err.message : 'Semua slot kuota sementara penuh (429).',
+        attemptsTrace,
+        message: sanitizeSecretFromText(
+          err instanceof Error ? err.message : 'Semua slot kuota sementara penuh (429).',
+          activeKeys
+        ),
       });
     }
     if (poolCode === 'INVALID_KEY' || poolStatus === 401) {
@@ -110,12 +166,19 @@ function normalizeUpstreamError(
         code: 'INVALID_KEY',
         provider,
         status: 401,
-        message: err instanceof Error ? err.message : 'Kunci API ditolak (401).',
+        attemptsTrace,
+        message: sanitizeSecretFromText(
+          err instanceof Error ? err.message : 'Kunci API ditolak (401).',
+          activeKeys
+        ),
       });
     }
   }
 
-  const rawMessage = err instanceof Error ? err.message : String(err);
+  const rawMessage = sanitizeSecretFromText(
+    err instanceof Error ? err.message : String(err),
+    activeKeys
+  );
   const lower = rawMessage.toLowerCase();
 
   if (lower.includes('timeout') || lower.includes('aborted')) {
@@ -123,6 +186,7 @@ function normalizeUpstreamError(
       code: 'TIMEOUT',
       provider,
       status: 504,
+      attemptsTrace,
       message: 'Permintaan ke penyedia AI melebihi batas waktu. Coba kurangi jumlah soal atau ulangi.',
     });
   }
@@ -130,13 +194,16 @@ function normalizeUpstreamError(
     lower.includes('429') ||
     lower.includes('resource_exhausted') ||
     lower.includes('rate limit') ||
-    lower.includes('rate_limit')
+    lower.includes('rate_limit') ||
+    lower.includes('402') ||
+    lower.includes('insufficient_quota')
   ) {
     return new AIGatewayError({
       code: 'RATE_LIMITED',
       provider,
       status: 429,
-      message: `Batas laju (429) tercapai pada seluruh slot kunci & model failover untuk ${provider}. Tunggu sebentar atau periksa Environment / Secrets.`,
+      attemptsTrace,
+      message: `Batas kuota (429/402) tercapai pada seluruh slot API key untuk ${provider}. Tunggu sebentar atau tambah key/model cadangan.`,
     });
   }
   if (
@@ -150,7 +217,8 @@ function normalizeUpstreamError(
       code: 'INVALID_KEY',
       provider,
       status: 401,
-      message: `Kunci API ${provider} tidak valid atau ditolak. Periksa pengaturan Environment / Secrets pada server.`,
+      attemptsTrace,
+      message: `API key ${provider} tidak valid atau ditolak. Periksa kembali API key dan Base URL kamu.`,
     });
   }
 
@@ -158,20 +226,21 @@ function normalizeUpstreamError(
     code: 'UPSTREAM_ERROR',
     provider,
     status: 502,
+    attemptsTrace,
     message: `Gagal menghubungi penyedia ${provider}: ${rawMessage.slice(0, 240)}`,
   });
 }
 
 async function callGeminiAdapter(opts: ProviderRequestOptions): Promise<ProviderTextResponse> {
   const started = Date.now();
-  const keys = getServerProviderKeys('gemini');
+  const { keys } = resolveCallKeys('gemini', opts.overrideApiKeys);
   if (keys.length === 0) {
     throw new AIGatewayError({
       code: 'MISSING_KEY',
       provider: 'gemini',
       status: 400,
       message:
-        'Kunci API Gemini belum dikonfigurasi pada server. Tetapkan GEMINI_API_KEY atau GEMINI_API_KEYS (maks. 6 kunci) melalui Environment / Secrets.',
+        'API key Gemini belum diisi. Masukkan API key di panel koneksi AI di atas atau atur GEMINI_API_KEY di server.',
     });
   }
 
@@ -195,6 +264,7 @@ async function callGeminiAdapter(opts: ProviderRequestOptions): Promise<Provider
     const poolRes = await getProviderPool('gemini').execute({
       keys,
       models,
+      strategy: opts.poolStrategy ?? 'priority',
       classifyError: classifyProviderPoolError,
       run: async (keyEntry, activeModel) => {
         const ai = createGeminiClientForKey(keyEntry.apiKey);
@@ -231,9 +301,11 @@ async function callGeminiAdapter(opts: ProviderRequestOptions): Promise<Provider
       keyFormat: poolRes.keyFormat,
       failovers: poolRes.failovers,
       modelFallbackUsed: poolRes.modelFallbackUsed,
+      attemptsTrace: poolRes.attemptsTrace,
+      poolSize: keys.length,
     };
   } catch (err) {
-    throw normalizeUpstreamError('gemini', err);
+    throw normalizeUpstreamError('gemini', err, keys);
   }
 }
 
@@ -242,7 +314,7 @@ async function callOpenAICompatibleAdapter(
 ): Promise<ProviderTextResponse> {
   const started = Date.now();
   const isCustom = opts.provider === 'custom_openai';
-  const keys = getServerProviderKeys(opts.provider);
+  const { keys } = resolveCallKeys(opts.provider, opts.overrideApiKeys);
 
   if (keys.length === 0) {
     throw new AIGatewayError({
@@ -250,14 +322,17 @@ async function callOpenAICompatibleAdapter(
       provider: opts.provider,
       status: 400,
       message: isCustom
-        ? 'Pool 6 API key Custom OpenAI-Compatible belum diatur di server. Tetapkan CUSTOM_OPENAI_API_KEYS atau CUSTOM_OPENAI_API_KEY_1..6 pada Environment / Secrets.'
-        : 'API key OpenAI belum diatur di server. Tetapkan OPENAI_API_KEYS atau OPENAI_API_KEY_1..6 pada Environment / Secrets.',
+        ? 'API key belum diisi. Masukkan API key, Base URL, dan Model langsung di panel koneksi AI di atas.'
+        : 'API key OpenAI belum diisi. Masukkan API key di panel koneksi AI di atas atau atur OPENAI_API_KEYS di server.',
     });
   }
 
   let baseUrl = 'https://api.openai.com/v1';
   if (isCustom) {
-    const rawUrl = opts.customBaseUrl?.trim() || getServerDefaultBaseUrlFromEnv();
+    const rawUrl = (opts.customBaseUrl?.trim() || getServerDefaultBaseUrlFromEnv()).replace(
+      /\/chat\/completions\/?$/i,
+      ''
+    );
     const check = validateExternalEndpointUrl(rawUrl);
     if (!check.allowed || !check.normalizedUrl) {
       throw new AIGatewayError({
@@ -292,6 +367,7 @@ async function callOpenAICompatibleAdapter(
     const poolRes = await getProviderPool(opts.provider).execute({
       keys,
       models,
+      strategy: opts.poolStrategy ?? 'priority',
       classifyError: classifyProviderPoolError,
       run: async (keyEntry, activeModel) => {
         const controller = new AbortController();
@@ -353,9 +429,11 @@ async function callOpenAICompatibleAdapter(
       keyFormat: poolRes.keyFormat,
       failovers: poolRes.failovers,
       modelFallbackUsed: poolRes.modelFallbackUsed,
+      attemptsTrace: poolRes.attemptsTrace,
+      poolSize: keys.length,
     };
   } catch (err) {
-    throw normalizeUpstreamError(opts.provider, err);
+    throw normalizeUpstreamError(opts.provider, err, keys);
   }
 }
 
@@ -363,14 +441,14 @@ async function callAnthropicAdapter(
   opts: ProviderRequestOptions
 ): Promise<ProviderTextResponse> {
   const started = Date.now();
-  const keys = getServerProviderKeys('anthropic');
+  const { keys } = resolveCallKeys('anthropic', opts.overrideApiKeys);
   if (keys.length === 0) {
     throw new AIGatewayError({
       code: 'MISSING_KEY',
       provider: 'anthropic',
       status: 400,
       message:
-        'Pool API key Anthropic belum diatur di server. Tetapkan ANTHROPIC_API_KEYS atau ANTHROPIC_API_KEY_1..6 pada Environment / Secrets.',
+        'API key Anthropic belum diisi. Masukkan API key di panel koneksi AI di atas atau atur ANTHROPIC_API_KEYS di server.',
     });
   }
 
@@ -387,6 +465,7 @@ async function callAnthropicAdapter(
     const poolRes = await getProviderPool('anthropic').execute({
       keys,
       models,
+      strategy: opts.poolStrategy ?? 'priority',
       classifyError: classifyProviderPoolError,
       run: async (keyEntry, activeModel) => {
         const controller = new AbortController();
@@ -449,9 +528,11 @@ async function callAnthropicAdapter(
       keyFormat: poolRes.keyFormat,
       failovers: poolRes.failovers,
       modelFallbackUsed: poolRes.modelFallbackUsed,
+      attemptsTrace: poolRes.attemptsTrace,
+      poolSize: keys.length,
     };
   } catch (err) {
-    throw normalizeUpstreamError('anthropic', err);
+    throw normalizeUpstreamError('anthropic', err, keys);
   }
 }
 

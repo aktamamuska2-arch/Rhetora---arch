@@ -286,7 +286,7 @@ export function SemanticLabTab({ enabled }: { enabled: boolean }) {
             type="button"
             disabled={indexing || !enabled}
             onClick={() => void handleIndexCorpus(intelligenceConfig.embeddingDimension)}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white dark:text-slate-950 text-xs font-semibold disabled:opacity-50 whitespace-nowrap"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] text-xs font-semibold disabled:opacity-50 whitespace-nowrap"
           >
             {indexing ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -356,7 +356,7 @@ export function SemanticLabTab({ enabled }: { enabled: boolean }) {
             type="button"
             disabled={searching}
             onClick={() => void handleSearch()}
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white dark:text-slate-950 text-sm font-semibold disabled:opacity-50 whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] text-sm font-semibold disabled:opacity-50 whitespace-nowrap"
           >
             {searching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
             Cari

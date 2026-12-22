@@ -31,12 +31,6 @@ import { ExerciseRenderer, isResponseReady } from '@/components/exercises/Exerci
 import type { EvaluationResult, LessonType, UserResponse } from '@/lib/rhetora/types';
 import type { StructuredAssessmentCriteria } from '@/lib/learning/types';
 
-const LEARNING_STATE_DISPLAY = {
-  focus: 'Focus',
-  consolidation: 'Consolidation',
-  retention: 'Long-Term Retention',
-} as const;
-
 export function LessonPlayerView({
   chapterId,
   lessonType,
@@ -84,7 +78,6 @@ export function LessonPlayerView({
     ]
   );
 
-  // Discover lessons show brief concept cards first before jumping into exercises.
   const [phase, setPhase] = useState<'concept' | 'exercise' | 'summary'>(
     lessonType === 'discover' && !preferredGroupId && chapter?.discoverCards.length
       ? 'concept'
@@ -136,13 +129,13 @@ export function LessonPlayerView({
   if (!chapter) {
     return (
       <div className="max-w-xl mx-auto py-20 px-6 text-center">
-        <h1 className="font-display text-2xl font-semibold mb-2">Chapter tidak ditemukan</h1>
+        <h1 className="font-display text-2xl font-bold mb-2">Chapter tidak ditemukan</h1>
         <p className="text-sm text-[var(--ink-secondary)] mb-6">
           Kembali ke jalur belajar untuk memilih salah satu dari 8 chapter Stage I.
         </p>
         <Link
           href="/path"
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[var(--accent)] text-white dark:text-slate-950 text-sm font-semibold"
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] text-sm font-semibold"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Kembali ke Jalur Belajar</span>
@@ -227,47 +220,57 @@ export function LessonPlayerView({
   return (
     <div className="min-h-screen bg-[var(--canvas)] text-[var(--ink)] flex flex-col">
       {/* Slim Focus Header */}
-      <header className="sticky top-0 z-20 bg-[var(--surface)] border-b border-[var(--border)] px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
+      <header className="sticky top-0 z-20 bg-[var(--surface)]/95 backdrop-blur-sm border-b border-[var(--border)] px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
         <div className="flex items-center gap-3 min-w-0">
           <Link
             href="/path"
             aria-label="Kembali ke Jalur Belajar"
-            className="p-1.5 rounded-lg text-[var(--ink-secondary)] hover:bg-[var(--surface-muted)] shrink-0"
+            className="p-2 rounded-xl text-[var(--ink-secondary)] hover:bg-[var(--surface-muted)] shrink-0"
           >
             <ArrowLeft className="w-4 h-4" />
           </Link>
           <div className="min-w-0">
-            <p className="text-xs font-semibold text-[var(--ink)] truncate">
-              Stage {session.stage} · Ch. {String(chapter.number).padStart(2, '0')} · {chapter.title}
+            <p className="text-xs font-bold text-[var(--ink)] truncate">
+              Ch. {String(chapter.number).padStart(2, '0')} · {chapter.title}
             </p>
-            <p className="text-[11px] text-[var(--ink-muted)] truncate">
+            <p className="text-xs text-[var(--ink-muted)] truncate">
               {meta.title}
-              {activeGroup
-                ? ` · Group ${activeGroupIndex + 1}/${session.groups.length} (${EXERCISE_TYPE_LABELS[activeGroup.definition.exerciseType]})`
-                : ''}
               {' · '}
               {phase === 'concept'
                 ? 'Konsep Inti'
-                : `${Math.min(currentIndex + 1, session.questions.length)}/${session.questions.length}`}
+                : `Soal ${Math.min(currentIndex + 1, session.questions.length)}/${session.questions.length}`}
             </p>
           </div>
         </div>
 
-        <div className="hidden sm:flex items-center gap-3 w-52 shrink-0">
-          <div className="flex-1 h-2 bg-[var(--surface-muted)] rounded-full overflow-hidden">
-            <div
-              className="h-full bg-[var(--accent)] transition-[width] duration-300"
-              style={{ width: `${progressPct}%` }}
-            />
+        {/* Segmented Progress Bar */}
+        <div className="hidden sm:flex items-center gap-3 w-64 shrink-0">
+          <div className="flex-1 flex items-center gap-1" aria-label={`Progres ${progressPct}%`}>
+            {session.questions.map((q, idx) => {
+              const done = idx < currentIndex || (idx === currentIndex && Boolean(feedback)) || phase === 'summary';
+              const active = phase === 'exercise' && idx === currentIndex && !feedback;
+              return (
+                <span
+                  key={q.id}
+                  className={`h-2 flex-1 rounded-full transition-colors ${
+                    done
+                      ? 'bg-[var(--accent)]'
+                      : active
+                        ? 'bg-[var(--accent)]/40'
+                        : 'bg-[var(--surface-muted)]'
+                  }`}
+                />
+              );
+            })}
           </div>
-          <span className="font-mono-num text-xs text-[var(--ink-muted)] w-9 text-right">
+          <span className="font-mono-num text-xs font-bold text-[var(--accent)] w-9 text-right">
             {progressPct}%
           </span>
         </div>
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 lg:py-8">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 lg:py-7">
         {phase === 'concept' && (
           <motion.div
             initial={{ opacity: 0, y: 8 }}
@@ -275,10 +278,10 @@ export function LessonPlayerView({
             className="max-w-3xl mx-auto flex flex-col gap-6"
           >
             <div>
-              <p className="text-xs font-medium text-[var(--accent)] mb-1">
-                Discover · Pengantar Konsep
+              <p className="text-xs font-semibold text-[var(--accent)] mb-1">
+                Discover · Konsep Inti
               </p>
-              <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[var(--ink)]">
+              <h1 className="font-display text-2xl sm:text-3xl font-bold text-[var(--ink)]">
                 {chapter.title}
               </h1>
               <p className="text-sm text-[var(--ink-secondary)] mt-2 leading-relaxed">
@@ -290,25 +293,25 @@ export function LessonPlayerView({
               {chapter.discoverCards.map((card, i) => (
                 <article
                   key={i}
-                  className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-6 flex flex-col gap-4"
+                  className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-6 flex flex-col gap-4"
                 >
-                  <div className="flex items-center gap-2 text-xs font-medium text-[var(--ink-muted)]">
-                    <BookOpen className="w-3.5 h-3.5 text-[var(--accent)]" aria-hidden="true" />
+                  <div className="flex items-center gap-2 text-xs font-semibold text-[var(--accent)]">
+                    <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Konsep 0{i + 1}</span>
                   </div>
-                  <h2 className="font-display text-xl font-semibold text-[var(--ink)]">
+                  <h2 className="font-display text-xl font-bold text-[var(--ink)]">
                     {card.title}
                   </h2>
                   <p className="text-sm text-[var(--ink-secondary)] leading-relaxed">
                     {card.summary}
                   </p>
-                  <blockquote className="passage-prose text-sm sm:text-[15px] bg-[var(--surface-muted)] rounded-lg p-4 text-[var(--ink)] whitespace-pre-line">
+                  <blockquote className="passage-prose text-sm sm:text-base bg-[var(--surface-muted)] rounded-xl p-4 text-[var(--ink)] whitespace-pre-line">
                     {card.exampleText}
                   </blockquote>
-                  <p className="text-xs text-[var(--ink-secondary)]">
+                  <p className="text-xs sm:text-sm text-[var(--ink-secondary)]">
                     <strong className="text-[var(--ink)]">Anotasi:</strong> {card.annotation}
                   </p>
-                  <p className="text-xs text-[var(--accent)] flex items-start gap-2">
+                  <p className="text-xs sm:text-sm text-[var(--accent)] font-medium flex items-start gap-2">
                     <Lightbulb className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                     <span>{card.tip}</span>
                   </p>
@@ -323,9 +326,9 @@ export function LessonPlayerView({
                   startedAtRef.current = Date.now();
                   setPhase('exercise');
                 }}
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white dark:text-slate-950 text-sm font-semibold transition-colors"
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] text-sm font-bold transition-colors"
               >
-                <span>Mulai {session.questions.length} Latihan Terkelompok</span>
+                <span>Mulai {session.questions.length} Latihan</span>
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
@@ -333,68 +336,53 @@ export function LessonPlayerView({
         )}
 
         {phase === 'exercise' && currentQuestion && currentPassage && (
-          <div className="flex flex-col gap-5">
-            {/* Deterministic Question Group Context Strip */}
+          <div className="flex flex-col gap-4">
+            {/* Compact 1-Line Question Context Bar */}
             {activeGroup && (
-              <section
-                aria-label="Konteks Question Group"
-                className="bg-[var(--surface)] border border-[var(--border)] rounded-xl px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-              >
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--ink-muted)]">
-                    <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--accent)]">
-                      <Layers className="w-3.5 h-3.5" aria-hidden="true" />
-                      Question Group {activeGroupIndex + 1}/{session.groups.length}
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-medium text-[var(--ink)]">
-                      {activeGroup.definition.title}
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-mono-num">
-                      Item {questionIndexInsideGroup}/{activeGroup.questions.length}
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span>Fase: {LEARNING_STATE_DISPLAY[activeGroup.learnerState]}</span>
-                  </div>
-                  <p className="text-xs text-[var(--ink-secondary)] mt-1">
-                    {activeGroup.definition.pedagogicalPurpose}
-                  </p>
+              <div className="flex flex-wrap items-center justify-between gap-3 px-1">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--ink-muted)]">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--accent)]">
+                    <Layers className="w-3.5 h-3.5" aria-hidden="true" />
+                    {activeGroup.definition.title}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono-num">
+                    Item {questionIndexInsideGroup}/{activeGroup.questions.length}
+                  </span>
                 </div>
 
                 <button
                   type="button"
                   onClick={() => setShowIntensiveGuide((v) => !v)}
-                  className="text-xs font-medium text-[var(--accent)] hover:underline whitespace-nowrap shrink-0 self-start sm:self-center"
+                  className="text-xs font-semibold text-[var(--accent)] hover:underline whitespace-nowrap shrink-0"
                 >
-                  {showIntensiveGuide ? 'Tutup Panduan Intensif' : 'Panduan Baca Intensif'}
+                  {showIntensiveGuide ? 'Tutup Peta Paragraf' : 'Lihat Peta Paragraf'}
                 </button>
-              </section>
+              </div>
             )}
 
             {showIntensiveGuide && intensiveGuide && (
-              <section className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-5 flex flex-col gap-3">
-                <h2 className="text-xs font-semibold text-[var(--accent)]">
-                  Intensive Reading · Peta Fungsi Paragraf &amp; Penanda Wacana
+              <section className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-5 flex flex-col gap-3">
+                <h2 className="text-xs font-bold text-[var(--accent)]">
+                  Peta Fungsi Paragraf &amp; Penanda Wacana
                 </h2>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                   {intensiveGuide.paragraphRoles.map((role) => (
                     <div
                       key={role.label}
-                      className="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/40 p-3 flex flex-col gap-1"
+                      className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)]/50 p-3 flex flex-col gap-1"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono-num font-semibold text-[var(--ink)]">
+                        <span className="font-mono-num font-bold text-[var(--ink)]">
                           Paragraf {role.label}
                         </span>
                         {role.discourseSignals.length > 0 && (
-                          <span className="text-[11px] text-[var(--accent)]">
+                          <span className="text-[var(--accent)] font-medium">
                             {role.discourseSignals.slice(0, 2).join(', ')}
                           </span>
                         )}
                       </div>
                       <p className="text-[var(--ink-secondary)]">{role.roleSummary}</p>
-                      <p className="text-[11px] text-[var(--ink-muted)]">{role.cautionNote}</p>
                     </div>
                   ))}
                 </div>
@@ -431,10 +419,10 @@ export function LessonPlayerView({
                     animate={{ opacity: 1, x: 0 }}
                     exit={{ opacity: 0, x: -8 }}
                     transition={{ duration: 0.18 }}
-                    className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-5 sm:p-6 flex flex-col gap-5"
+                    className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-5 sm:p-6 flex flex-col gap-5"
                   >
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--ink-muted)] border-b border-[var(--border)] pb-3">
-                      <span className="font-medium text-[var(--accent)]">
+                      <span className="font-semibold text-[var(--accent)]">
                         {EXERCISE_TYPE_LABELS[currentQuestion.type]}
                       </span>
                       <span aria-hidden="true">·</span>
@@ -443,7 +431,7 @@ export function LessonPlayerView({
                       <span className="font-mono-num">{currentQuestion.cefrTarget}</span>
                     </div>
 
-                    <h1 className="text-base sm:text-[17px] font-semibold text-[var(--ink)] leading-relaxed">
+                    <h1 className="text-base sm:text-lg font-bold text-[var(--ink)] leading-snug">
                       {currentQuestion.prompt}
                     </h1>
 
@@ -460,18 +448,18 @@ export function LessonPlayerView({
                     {session.allowHints && !feedback && (
                       <div>
                         {showHint ? (
-                          <div className="rounded-lg bg-amber-50 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800/60 p-3.5 text-xs text-[var(--ink)] leading-relaxed">
-                            <span className="font-semibold">Petunjuk: </span>
+                          <div className="rounded-xl bg-[var(--accent-soft)] border border-[var(--accent)]/30 p-3.5 text-xs sm:text-sm text-[var(--ink)] leading-relaxed">
+                            <span className="font-bold text-[var(--accent)]">Petunjuk: </span>
                             {currentQuestion.hintId}
                           </div>
                         ) : (
                           <button
                             type="button"
                             onClick={() => setShowHint(true)}
-                            className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ink-muted)] hover:text-[var(--accent)] transition-colors"
+                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-muted)] hover:text-[var(--accent)] transition-colors"
                           >
                             <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>Tampilkan petunjuk strategi</span>
+                            <span>Lihat petunjuk strategi</span>
                           </button>
                         )}
                       </div>
@@ -481,13 +469,13 @@ export function LessonPlayerView({
                     {feedback && (
                       <div
                         role="status"
-                        className={`rounded-lg border p-4 flex flex-col gap-2 ${
+                        className={`rounded-xl border p-4 flex flex-col gap-2 ${
                           feedback.evalRes.correct
-                            ? 'border-emerald-600/60 bg-emerald-50/70 dark:bg-emerald-950/25'
-                            : 'border-rose-600/60 bg-rose-50/70 dark:bg-rose-950/25'
+                            ? 'border-emerald-600/60 bg-emerald-50 dark:bg-emerald-950/25'
+                            : 'border-rose-600/60 bg-rose-50 dark:bg-rose-950/25'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-2 text-sm font-semibold text-[var(--ink)]">
+                        <div className="flex items-center justify-between gap-2 text-sm font-bold text-[var(--ink)]">
                           <span className="inline-flex items-center gap-2">
                             {feedback.evalRes.correct ? (
                               <CheckCircle2 className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
@@ -496,24 +484,24 @@ export function LessonPlayerView({
                             )}
                             <span>{feedback.evalRes.feedbackTitleId}</span>
                           </span>
-                          <span className="text-[11px] font-mono-num text-[var(--ink-muted)]">
+                          <span className="text-xs font-mono-num text-[var(--ink-muted)]">
                             {feedback.criteria.independentPerformance
                               ? 'Mandiri'
                               : feedback.criteria.assistanceUsage === 'hint_used'
                                 ? 'Dengan petunjuk'
-                                : 'Perlu penguatan'}
+                                : 'Penguatan'}
                           </span>
                         </div>
                         {!feedback.evalRes.correct && (
-                          <p className="text-xs text-[var(--ink)]">
-                            <strong>Jawaban yang diharapkan:</strong> {feedback.evalRes.expectedDisplay}
+                          <p className="text-xs sm:text-sm text-[var(--ink)]">
+                            <strong>Jawaban tepat:</strong> {feedback.evalRes.expectedDisplay}
                           </p>
                         )}
-                        <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
+                        <p className="text-xs sm:text-sm text-[var(--ink-secondary)] leading-relaxed">
                           {feedback.evalRes.feedbackDetailId}
                         </p>
-                        <p className="text-[11px] text-[var(--ink-muted)] border-t border-[var(--border)] pt-2 mt-1">
-                          Bukti disorot di <strong>Paragraf {currentQuestion.evidenceParagraph}</strong>: “{currentQuestion.evidenceQuote}”
+                        <p className="text-xs text-[var(--ink-muted)] border-t border-[var(--border)] pt-2 mt-1">
+                          Bukti di <strong>Paragraf {currentQuestion.evidenceParagraph}</strong>: “{currentQuestion.evidenceQuote}”
                         </p>
                       </div>
                     )}
@@ -525,7 +513,7 @@ export function LessonPlayerView({
                           type="button"
                           onClick={() => void handleSubmit()}
                           disabled={!isResponseReady(currentQuestion, draftAnswer)}
-                          className="px-6 py-2.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white dark:text-slate-950 text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                          className="w-full sm:w-auto px-6 py-3 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] text-sm font-bold disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                         >
                           Periksa Jawaban
                         </button>
@@ -533,12 +521,12 @@ export function LessonPlayerView({
                         <button
                           type="button"
                           onClick={() => void handleNext()}
-                          className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg bg-[var(--ink)] hover:opacity-90 text-[var(--surface)] text-sm font-semibold transition-opacity"
+                          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-[var(--ink)] hover:opacity-90 text-[var(--surface)] text-sm font-bold transition-opacity"
                         >
                           <span>
                             {currentIndex + 1 < session.questions.length
                               ? 'Soal Berikutnya'
-                              : 'Lihat Ringkasan Sesi'}
+                              : 'Lihat Hasil Sesi'}
                           </span>
                           <ArrowRight className="w-4 h-4" aria-hidden="true" />
                         </button>
@@ -555,72 +543,74 @@ export function LessonPlayerView({
           <motion.section
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            className="max-w-xl mx-auto bg-[var(--surface)] border border-[var(--border)] rounded-xl p-7 sm:p-8 flex flex-col gap-6"
+            className="max-w-xl mx-auto bg-[var(--surface)] border border-[var(--border)] rounded-2xl overflow-hidden"
           >
-            <div>
-              <p className="text-xs font-medium text-[var(--accent)] mb-1">
+            <div className="bg-[var(--accent)] text-[var(--accent-ink)] p-7 sm:p-8">
+              <p className="text-xs font-semibold opacity-90 mb-1">
                 Sesi Selesai · {meta.title}
               </p>
-              <h1 className="font-display text-3xl font-semibold text-[var(--ink)]">
-                Kerja tajam pada Ch. {String(chapter.number).padStart(2, '0')}.
+              <h1 className="font-display text-3xl font-bold">
+                Mantap! Ch. {String(chapter.number).padStart(2, '0')} tuntas.
               </h1>
-              <p className="text-sm text-[var(--ink-secondary)] mt-2">
-                {chapter.title} telah direkam ke Question Group state, jadwal Long-Term Retention, dan model penguasaan kompetensi Anda.
+              <p className="text-sm opacity-90 mt-2 leading-relaxed">
+                Progresmu pada {chapter.title} sudah tersimpan ke peta skill dan jadwal ulasan.
               </p>
             </div>
 
-            <div className="grid grid-cols-3 gap-4 border-y border-[var(--border)] py-5">
-              <div>
-                <p className="text-xs text-[var(--ink-muted)]">Akurasi</p>
-                <p className="font-mono-num text-2xl font-semibold text-[var(--ink)] mt-0.5">
-                  {results.length > 0
-                    ? Math.round(
-                        (results.reduce((s, r) => s + r.score, 0) / results.length) * 100
-                      )
-                    : 0}
-                  %
-                </p>
+            <div className="p-7 sm:p-8 flex flex-col gap-6">
+              <div className="grid grid-cols-3 gap-3 text-center">
+                <div className="rounded-xl bg-[var(--surface-muted)] p-3.5">
+                  <p className="text-xs text-[var(--ink-muted)]">Akurasi</p>
+                  <p className="font-mono-num text-2xl font-bold text-[var(--ink)] mt-0.5">
+                    {results.length > 0
+                      ? Math.round(
+                          (results.reduce((s, r) => s + r.score, 0) / results.length) * 100
+                        )
+                      : 0}
+                    %
+                  </p>
+                </div>
+                <div className="rounded-xl bg-[var(--surface-muted)] p-3.5">
+                  <p className="text-xs text-[var(--ink-muted)]">Tepat</p>
+                  <p className="font-mono-num text-2xl font-bold text-[var(--ink)] mt-0.5">
+                    {results.filter((r) => r.correct).length}/{results.length}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-[var(--accent-soft)] p-3.5">
+                  <p className="text-xs text-[var(--accent)] font-medium">Reading XP</p>
+                  <p className="font-mono-num text-2xl font-bold text-[var(--accent)] mt-0.5">
+                    +{results.reduce((s, r) => s + r.xp, 0) + session.xpBonus}
+                  </p>
+                </div>
               </div>
-              <div>
-                <p className="text-xs text-[var(--ink-muted)]">Tepat</p>
-                <p className="font-mono-num text-2xl font-semibold text-[var(--ink)] mt-0.5">
-                  {results.filter((r) => r.correct).length}/{results.length}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-[var(--ink-muted)]">Reading XP</p>
-                <p className="font-mono-num text-2xl font-semibold text-[var(--accent)] mt-0.5">
-                  +{results.reduce((s, r) => s + r.xp, 0) + session.xpBonus}
-                </p>
-              </div>
-            </div>
 
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-              <Link
-                href={
-                  firstPassageId
-                    ? `/practice?mode=extensive&passageId=${firstPassageId}`
-                    : '/practice?mode=extensive'
-                }
-                className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white dark:text-slate-950 text-sm font-semibold"
-              >
-                <Compass className="w-4 h-4" aria-hidden="true" />
-                <span>Uji Rekonstruksi Teks</span>
-              </Link>
-              <Link
-                href="/path"
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-[var(--border)] text-sm font-medium text-[var(--ink)] hover:bg-[var(--surface-muted)]"
-              >
-                <span>Jalur Belajar</span>
-              </Link>
-              <button
-                type="button"
-                onClick={handleRestart}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-[var(--border)] text-sm font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-muted)]"
-              >
-                <RotateCcw className="w-4 h-4" />
-                <span>Ulangi</span>
-              </button>
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                <Link
+                  href={
+                    firstPassageId
+                      ? `/practice?mode=extensive&passageId=${firstPassageId}`
+                      : '/practice?mode=extensive'
+                  }
+                  className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] text-sm font-bold"
+                >
+                  <Compass className="w-4 h-4" aria-hidden="true" />
+                  <span>Uji Ringkas Teks</span>
+                </Link>
+                <Link
+                  href="/path"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl border border-[var(--border)] text-sm font-semibold text-[var(--ink)] hover:bg-[var(--surface-muted)]"
+                >
+                  <span>Jalur Belajar</span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={handleRestart}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl border border-[var(--border)] text-sm font-semibold text-[var(--ink-secondary)] hover:bg-[var(--surface-muted)]"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>Ulangi</span>
+                </button>
+              </div>
             </div>
           </motion.section>
         )}

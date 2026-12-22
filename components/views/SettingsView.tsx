@@ -26,11 +26,13 @@ import {
   CUSTOM_OPENAI_PRESETS,
   MAX_FAILOVER_MODELS,
   MAX_POOL_KEYS,
+  formatApiKeyHeader,
   normalizeFailoverModels,
   type GeminiPoolStatusSnapshot,
   type GeminiTierModel,
   type ProviderPoolStatusSnapshot,
 } from '@/lib/ai/tiers';
+import { AIConnectionPanel } from '@/components/ai/AIConnectionPanel';
 import type { AIProviderId, AIRoleId } from '@/lib/rhetora/types';
 import type { EmbeddingDimension } from '@/lib/intelligence/types';
 
@@ -157,6 +159,9 @@ export function SettingsView() {
   const [openaiPool, setOpenaiPool] = useState<ProviderPoolStatusSnapshot | null>(null);
   const [geminiPool, setGeminiPool] = useState<GeminiPoolStatusSnapshot | null>(null);
 
+  const [activeByokProvider, setActiveByokProvider] = useState<AIProviderId>(
+    aiSettings.defaultProvider || 'custom_openai'
+  );
   const [anthropicExpanded, setAnthropicExpanded] = useState(false);
   const [geminiExpanded, setGeminiExpanded] = useState(false);
   const [refreshingPool, setRefreshingPool] = useState(false);
@@ -306,9 +311,13 @@ export function SettingsView() {
     setTestingAllTiers(true);
     setTierResults(null);
     try {
+      const geminiKeyHeader = formatApiKeyHeader(aiSettings.clientApiKeys?.gemini);
       const res = await fetch('/api/ai/test', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(geminiKeyHeader ? { 'x-rhetora-api-key': geminiKeyHeader } : {}),
+        },
         body: JSON.stringify({ provider: 'gemini', testAllTiers: true }),
       });
       const data = (await res.json()) as {
@@ -355,9 +364,13 @@ export function SettingsView() {
               ? ['gpt-4o-mini']
               : ['gemini-3.5-flash-lite'];
 
+      const providerKeyHeader = formatApiKeyHeader(aiSettings.clientApiKeys?.[provider]);
       const res = await fetch('/api/ai/test', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(providerKeyHeader ? { 'x-rhetora-api-key': providerKeyHeader } : {}),
+        },
         body: JSON.stringify({
           provider,
           model: activeChain[0] ?? '',
@@ -491,13 +504,20 @@ export function SettingsView() {
         </button>
       </header>
 
-      {/* Security / Netlify Env Note */}
+      {/* Direct BYOK Connection Panel */}
+      <AIConnectionPanel
+        activeProvider={activeByokProvider}
+        onProviderChange={setActiveByokProvider}
+        title="Koneksi AI Mandiri"
+        subtitle="Isi langsung kredensial penyedia AI kamu di sini — otomatis tersinkron ke halaman Buat Soal AI dan langsung bisa dipakai tanpa edit environment server."
+      />
+
+      {/* Security / Server Env Pool Note */}
       <div className="flex items-center gap-2 text-xs text-[var(--ink-muted)]">
         <ShieldCheck className="w-4 h-4 text-[var(--accent)] shrink-0" aria-hidden="true" />
         <span>
-          Seluruh API key (maks. {MAX_POOL_KEYS} kunci per penyedia) dikelola di sisi server melalui{' '}
-          <strong>Settings &gt; Secrets</strong> atau <strong>Netlify Environment Variables</strong> dan
-          dipanggil lewat proxy <code className="font-mono-num">/api/*</code>.
+          Key yang kamu isi di atas dikirim melalui proxy <code className="font-mono-num">/api/*</code> tanpa disimpan di server.
+          Opsional: kamu juga dapat mengatur hingga {MAX_POOL_KEYS} key server via environment variables.
         </span>
       </div>
 
@@ -526,7 +546,7 @@ export function SettingsView() {
               type="button"
               disabled={testingProvider === 'custom_openai'}
               onClick={() => void runConnectionTest('custom_openai')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white dark:text-slate-950 text-xs font-semibold disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] text-xs font-bold disabled:opacity-50"
             >
               {testingProvider === 'custom_openai' ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />

@@ -1,7 +1,22 @@
 'use client';
 
 import React, { useState } from 'react';
-import { AlertTriangle, CheckCircle2, FlaskConical, Loader2, Save, Sparkles, XCircle } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  FlaskConical,
+  Loader2,
+  Minus,
+  Plus,
+  Save,
+  SlidersHorizontal,
+  Sparkles,
+  XCircle,
+} from 'lucide-react';
 import { motion } from 'motion/react';
 import { useRhetora } from '@/components/AppContext';
 import {
@@ -11,7 +26,15 @@ import {
 } from '@/lib/rhetora/curriculum';
 import { vectorStore } from '@/lib/intelligence/vector-store';
 import type { NoulAnswer } from '@/lib/intelligence/types';
-import { normalizeFailoverModels, resolveGenerationModelTier } from '@/lib/ai/tiers';
+import {
+  formatApiKeyHeader,
+  MAX_POOL_KEYS,
+  normalizeFailoverModels,
+  parseClientKeyList,
+  resolveGenerationModelTier,
+  type PoolAttemptTrace,
+} from '@/lib/ai/tiers';
+import { AIConnectionPanel } from '@/components/ai/AIConnectionPanel';
 import type {
   AIProviderId,
   CefrTarget,
@@ -30,7 +53,9 @@ interface GenResponse {
   providerUsed: string;
   modelUsed: string;
   slotUsed?: number;
+  poolSize?: number;
   failovers?: number;
+  attemptsTrace?: PoolAttemptTrace[];
   modelFallbackUsed?: boolean;
   validatorModelUsed?: string;
   validatorSlotUsed?: number;
@@ -38,6 +63,23 @@ interface GenResponse {
   reviewSummary?: string;
   durationMs: number;
   message?: string;
+}
+
+function formatTraceReason(reasonKind?: string): string {
+  switch (reasonKind) {
+    case 'rate_limit':
+      return '429 Kuota';
+    case 'quota_exhausted':
+      return '402 Saldo';
+    case 'invalid_key':
+      return '401 Ditolak';
+    case 'model_access':
+      return '403/404 Model';
+    case 'transient':
+      return 'Jaringan/Timeout';
+    default:
+      return 'Gagal';
+  }
 }
 
 interface DupScreeningResult {
@@ -55,6 +97,15 @@ interface DecisionQAResult {
 }
 
 const ALL_TYPES = Object.keys(EXERCISE_TYPE_LABELS) as ExerciseType[];
+const CEFR_OPTIONS: CefrTarget[] = ['B2', 'B2+', 'C1', 'C2'];
+
+const DIFFICULTY_LABELS: Record<DifficultyLevel, string> = {
+  1: 'Dasar',
+  2: 'Menengah Awal',
+  3: 'Sedang',
+  4: 'Menantang',
+  5: 'Sangat Sulit',
+};
 
 export function GeneratorView() {
   const { aiSettings, saveGeneratedBatch, intelligenceConfig } = useRhetora();
@@ -74,9 +125,12 @@ export function GeneratorView() {
   const [runAiReview, setRunAiReview] = useState(true);
   const [runDupScreen, setRunDupScreen] = useState(true);
   const [runDecisionQA, setRunDecisionQA] = useState(false);
+  const [showConnectionDrawer, setShowConnectionDrawer] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorTrace, setErrorTrace] = useState<PoolAttemptTrace[]>([]);
   const [result, setResult] = useState<GenResponse | null>(null);
   const [dupResult, setDupResult] = useState<DupScreeningResult | null>(null);
   const [decisionQA, setDecisionQA] = useState<Record<string, DecisionQAResult>>({});
@@ -86,19 +140,18 @@ export function GeneratorView() {
   const genRoute = aiSettings.routing.question_generator;
   const valRoute = aiSettings.routing.question_validator;
   const [providerOverride, setProviderOverride] = useState<AIProviderId | null>(null);
-  const [geminiModelOverride, setGeminiModelOverride] = useState<string | null>(null);
 
   const activeProvider: AIProviderId = providerOverride ?? genRoute.provider;
-  const providerChain = normalizeFailoverModels(
-    aiSettings.failoverModels?.[activeProvider]
-  );
+  const providerChain = normalizeFailoverModels(aiSettings.failoverModels?.[activeProvider]);
+  const activePoolCount = parseClientKeyList(aiSettings.clientApiKeys?.[activeProvider]).length;
 
   const effectiveGenModel =
     activeProvider === 'gemini'
-      ? (geminiModelOverride ?? (genRoute.provider === 'gemini' ? genRoute.model : 'auto')) || 'auto'
-      : activeProvider === genRoute.provider && genRoute.model !== 'auto'
-        ? genRoute.model
-        : providerChain[0] ?? 'auto';
+      ? (providerChain[0] ?? (genRoute.provider === 'gemini' ? genRoute.model : 'auto')) || 'auto'
+      : providerChain[0] ??
+        (activeProvider === genRoute.provider && genRoute.model !== 'auto'
+          ? genRoute.model
+          : 'auto');
 
   const autoResolvedModel = resolveGenerationModelTier({
     difficulty,
@@ -111,7 +164,7 @@ export function GeneratorView() {
     activeProvider === 'gemini' && effectiveGenModel === 'auto'
       ? `auto → ${autoResolvedModel}`
       : providerChain.length > 0 && activeProvider !== 'gemini'
-        ? providerChain.join(' → ')
+        ? providerChain[0]
         : effectiveGenModel || 'default';
 
   const toggleType = (t: ExerciseType) => {
@@ -124,6 +177,7 @@ export function GeneratorView() {
     e.preventDefault();
     setLoading(true);
     setError(null);
+    setErrorTrace([]);
     setResult(null);
     setDupResult(null);
     setDecisionQA({});
@@ -132,10 +186,14 @@ export function GeneratorView() {
     try {
       const valProvider = providerOverride ?? valRoute.provider;
       const valChain = normalizeFailoverModels(aiSettings.failoverModels?.[valProvider]);
+      const apiKeyHeader = formatApiKeyHeader(aiSettings.clientApiKeys?.[activeProvider]);
 
       const res = await fetch('/api/ai/generate', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(apiKeyHeader ? { 'x-rhetora-api-key': apiKeyHeader } : {}),
+        },
         body: JSON.stringify({
           provider: activeProvider,
           model: effectiveGenModel,
@@ -144,6 +202,7 @@ export function GeneratorView() {
           validatorModel: valProvider === 'gemini' ? 'gemini-3.5-flash-lite' : valRoute.model,
           validatorFallbackModels: valProvider === 'gemini' ? undefined : valChain,
           customBaseUrl: aiSettings.customBaseUrl,
+          poolStrategy: aiSettings.poolStrategy === 'round_robin' ? 'round_robin' : 'priority',
           params: {
             chapterId,
             domainId,
@@ -161,6 +220,9 @@ export function GeneratorView() {
       const data = (await res.json()) as GenResponse;
       if (!res.ok) {
         setError(data.message || 'Gagal menghasilkan materi. Periksa konfigurasi penyedia AI.');
+        if (Array.isArray(data.attemptsTrace)) {
+          setErrorTrace(data.attemptsTrace);
+        }
         return;
       }
       setResult(data);
@@ -219,7 +281,7 @@ export function GeneratorView() {
                   ran: true,
                   note:
                     flagged.length > 0
-                      ? `Ditemukan ${flagged.length} passage mirip (≥ ${intelligenceConfig.duplicateWarningSimilarity.toFixed(2)}). Hanya peringatan tinjauan manusia, tidak menolak otomatis.`
+                      ? `Ditemukan ${flagged.length} passage mirip (≥ ${intelligenceConfig.duplicateWarningSimilarity.toFixed(2)}). Hanya peringatan tinjauan manusia.`
                       : `Tidak ada passage mirip di atas ambang ${intelligenceConfig.duplicateWarningSimilarity.toFixed(2)}.`,
                   flagged,
                 });
@@ -314,108 +376,91 @@ export function GeneratorView() {
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 6 }}
+      initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.22 }}
-      className="flex flex-col gap-7"
+      className="flex flex-col gap-6"
     >
-      <header className="border-b border-[var(--border)] pb-6">
-        <p className="text-xs font-medium text-[var(--accent)] mb-1.5">
-          Pipeline Generasi & Quality Gate
-        </p>
-        <h1 className="font-display text-3xl font-semibold text-[var(--ink)] tracking-tight">
-          Generator Soal AI
-        </h1>
-        <p className="text-sm text-[var(--ink-secondary)] mt-2 max-w-2xl leading-relaxed">
-          Setiap paket melewati generasi terstruktur, validasi deterministik berbasis bukti paragraf,
-          dan tinjauan kualitas AI opsional sebelum diizinkan masuk ke Bank Soal aktif.
-        </p>
-        <p className="text-xs text-[var(--ink-muted)] mt-2 font-mono-num">
-          Penyedia aktif: {activeProvider} ({displayTargetModel})
-        </p>
+      <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-[var(--border)] pb-5">
+        <div className="min-w-0">
+          <p className="text-xs font-semibold text-[var(--accent)] mb-1">
+            AI Question Studio
+          </p>
+          <h1 className="font-display text-3xl sm:text-4xl font-bold text-[var(--ink)] tracking-tight">
+            Buat Soal AI
+          </h1>
+          <p className="text-sm text-[var(--ink-secondary)] mt-1.5 max-w-2xl leading-relaxed">
+            Rancang latihan sesuai topik favoritmu. Setiap soal otomatis diverifikasi kutipan buktinya.
+          </p>
+        </div>
+
+        {/* Clean Collapsible Connection & 6-Slot Pool Trigger */}
+        <button
+          type="button"
+          onClick={() => setShowConnectionDrawer((v) => !v)}
+          aria-expanded={showConnectionDrawer}
+          className={`inline-flex items-center gap-2.5 px-4 py-2.5 rounded-xl border text-xs font-semibold whitespace-nowrap shrink-0 self-start lg:self-auto transition-all ${
+            showConnectionDrawer
+              ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+              : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--accent)]'
+          }`}
+        >
+          <span
+            aria-hidden="true"
+            className={`w-2 h-2 rounded-full shrink-0 ${
+              activePoolCount > 0 ? 'bg-[var(--success)]' : 'bg-[var(--ink-muted)]/60'
+            }`}
+          />
+          <span>
+            {activeProvider === 'custom_openai'
+              ? 'Custom OpenAI'
+              : activeProvider === 'gemini'
+                ? 'Gemini'
+                : activeProvider === 'anthropic'
+                  ? 'Anthropic'
+                  : 'OpenAI'}{' '}
+            · {displayTargetModel === 'auto' ? 'Auto' : displayTargetModel} ·{' '}
+            <span className="font-mono-num">
+              {activePoolCount}/{MAX_POOL_KEYS} key
+            </span>
+          </span>
+          {showConnectionDrawer ? (
+            <ChevronUp className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          ) : (
+            <ChevronDown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          )}
+        </button>
       </header>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Form */}
+      {showConnectionDrawer && (
+        <AIConnectionPanel
+          activeProvider={activeProvider}
+          onProviderChange={(p) => setProviderOverride(p)}
+          compact
+          title="Koneksi AI Langsung"
+        />
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        {/* Left: Parameter Soal */}
         <form
           onSubmit={(e) => void handleGenerate(e)}
-          className="lg:col-span-5 bg-[var(--surface)] border border-[var(--border)] rounded-xl p-6 flex flex-col gap-4"
+          className="lg:col-span-6 bg-[var(--surface)] border border-[var(--border)] rounded-3xl p-6 flex flex-col gap-5"
         >
-          <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/35 p-3 flex flex-col gap-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-[var(--ink)]">
-                Gateway &amp; Failover Pool Aktif
-              </span>
-              <span className="text-[11px] font-mono-num text-[var(--ink-muted)]">
-                Maks. 6 Key × 3 Model
-              </span>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-              {(
-                [
-                  { id: 'custom_openai', label: 'Custom OpenAI' },
-                  { id: 'anthropic', label: 'Anthropic' },
-                  { id: 'gemini', label: 'Gemini' },
-                  { id: 'openai', label: 'OpenAI' },
-                ] as Array<{ id: AIProviderId; label: string }>
-              ).map((p) => {
-                const active = activeProvider === p.id;
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => setProviderOverride(p.id)}
-                    className={`px-2 py-1.5 rounded-md border text-xs font-medium transition-colors ${
-                      active
-                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                        : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
-                    }`}
-                  >
-                    {p.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            {activeProvider === 'gemini' ? (
-              <>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-1">
-                  {[
-                    { id: 'auto', label: 'Auto' },
-                    { id: 'gemini-3.5-flash-lite', label: 'Flash Lite' },
-                    { id: 'gemini-helium', label: 'Helium' },
-                    { id: 'gemini-4-hydrogen', label: 'Hydrogen' },
-                  ].map((opt) => {
-                    const active = effectiveGenModel === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setGeminiModelOverride(opt.id)}
-                        className={`px-2 py-1 rounded-md border text-[11px] font-medium transition-colors ${
-                          active
-                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                            : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-                <p className="text-[11px] text-[var(--ink-muted)] leading-snug">
-                  Mode Auto memilih Helium (sedang), Hydrogen (panjang/C1–C2), dan Flash Lite (audit cepat).
-                </p>
-              </>
-            ) : (
-              <p className="text-[11px] font-mono-num text-[var(--ink-muted)] leading-snug">
-                Failover:{' '}
-                {providerChain.length > 0
-                  ? providerChain.join(' → ')
-                  : 'Pakai default server env (atur hingga 3 model di Pengaturan)'}
-              </p>
-            )}
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display text-lg font-bold text-[var(--ink)] inline-flex items-center gap-2">
+              <SlidersHorizontal className="w-4 h-4 text-[var(--accent)]" aria-hidden="true" />
+              <span>Parameter Soal</span>
+            </h2>
+            <button
+              type="button"
+              onClick={() => setShowConnectionDrawer(true)}
+              className="text-xs font-semibold text-[var(--accent)] hover:underline whitespace-nowrap"
+            >
+              Atur API Pool →
+            </button>
           </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="flex flex-col gap-1.5">
               <label htmlFor="gen-chapter" className="text-xs font-medium text-[var(--ink-secondary)]">
@@ -425,7 +470,7 @@ export function GeneratorView() {
                 id="gen-chapter"
                 value={chapterId}
                 onChange={(e) => setChapterId(e.target.value)}
-                className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--ink)]"
+                className="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-2.5 text-xs sm:text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--accent)] truncate"
               >
                 {STAGE_1_CHAPTERS.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -443,7 +488,7 @@ export function GeneratorView() {
                 id="gen-domain"
                 value={domainId}
                 onChange={(e) => setDomainId(e.target.value as DomainId)}
-                className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--ink)]"
+                className="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-2.5 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
               >
                 {ACADEMIC_DOMAINS.map((d) => (
                   <option key={d.id} value={d.id}>
@@ -454,66 +499,111 @@ export function GeneratorView() {
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="gen-cefr" className="text-xs font-medium text-[var(--ink-secondary)]">
-                Target CEFR
-              </label>
-              <select
-                id="gen-cefr"
-                value={cefrTarget}
-                onChange={(e) => setCefrTarget(e.target.value as CefrTarget)}
-                className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--ink)]"
+              <span className="text-xs font-medium text-[var(--ink-secondary)]">Target CEFR</span>
+              <div
+                role="group"
+                aria-label="Target CEFR"
+                className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[var(--surface-muted)] border border-[var(--border)]"
               >
-                <option value="B2">B2</option>
-                <option value="B2+">B2+</option>
-                <option value="C1">C1</option>
-                <option value="C2">C2 (Challenge)</option>
-              </select>
+                {CEFR_OPTIONS.map((lvl) => (
+                  <button
+                    key={lvl}
+                    type="button"
+                    onClick={() => setCefrTarget(lvl)}
+                    className={`py-1.5 rounded-lg text-xs font-bold transition-all ${
+                      cefrTarget === lvl
+                        ? 'rhetora-btn-gradient text-white'
+                        : 'text-[var(--ink-secondary)] hover:text-[var(--ink)]'
+                    }`}
+                  >
+                    {lvl}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="gen-diff" className="text-xs font-medium text-[var(--ink-secondary)]">
-                Kesulitan ({difficulty}/5)
-              </label>
-              <input
-                id="gen-diff"
-                type="range"
-                min={1}
-                max={5}
-                value={difficulty}
-                onChange={(e) => setDifficulty(Number(e.target.value) as DifficultyLevel)}
-                className="accent-[var(--accent)] mt-2"
-              />
+              <div className="flex items-center justify-between text-xs">
+                <label htmlFor="gen-diff" className="font-medium text-[var(--ink-secondary)]">
+                  Tingkat Kesulitan
+                </label>
+                <span className="font-mono-num text-[var(--ink)]">
+                  {difficulty}/5 ({DIFFICULTY_LABELS[difficulty]})
+                </span>
+              </div>
+              <div className="flex items-center h-9">
+                <input
+                  id="gen-diff"
+                  type="range"
+                  min={1}
+                  max={5}
+                  value={difficulty}
+                  onChange={(e) => setDifficulty(Number(e.target.value) as DifficultyLevel)}
+                  className="w-full accent-[var(--accent)]"
+                />
+              </div>
             </div>
 
             <div className="flex flex-col gap-1.5">
               <label htmlFor="gen-count" className="text-xs font-medium text-[var(--ink-secondary)]">
-                Jumlah Soal (3–12)
+                Jumlah Soal
               </label>
-              <input
-                id="gen-count"
-                type="number"
-                min={3}
-                max={12}
-                value={questionCount}
-                onChange={(e) => setQuestionCount(Math.min(12, Math.max(3, Number(e.target.value))))}
-                className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm font-mono-num text-[var(--ink)]"
-              />
+              <div className="flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-2 py-1.5">
+                <span className="font-mono-num text-sm font-semibold text-[var(--ink)] pl-1.5">
+                  {questionCount} soal
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    aria-label="Kurangi jumlah soal"
+                    onClick={() => setQuestionCount((c) => Math.max(3, c - 1))}
+                    className="w-7 h-7 rounded-lg bg-[var(--surface-muted)] hover:bg-[var(--border)] flex items-center justify-center text-[var(--ink)]"
+                  >
+                    <Minus className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Tambah jumlah soal"
+                    onClick={() => setQuestionCount((c) => Math.min(12, c + 1))}
+                    className="w-7 h-7 rounded-lg bg-[var(--surface-muted)] hover:bg-[var(--border)] flex items-center justify-center text-[var(--ink)]"
+                  >
+                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+              <span className="text-[11px] text-[var(--ink-muted)] font-mono-num">Rentang 3–12</span>
             </div>
 
             <div className="flex flex-col gap-1.5">
               <label htmlFor="gen-words" className="text-xs font-medium text-[var(--ink-secondary)]">
-                Target Panjang Teks
+                Panjang Teks
               </label>
-              <input
-                id="gen-words"
-                type="number"
-                min={260}
-                max={680}
-                step={20}
-                value={passageWordCount}
-                onChange={(e) => setPassageWordCount(Math.min(680, Math.max(260, Number(e.target.value))))}
-                className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm font-mono-num text-[var(--ink)]"
-              />
+              <div className="flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-2 py-1.5">
+                <span className="font-mono-num text-sm font-semibold text-[var(--ink)] pl-1.5">
+                  {passageWordCount} kata
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    aria-label="Kurangi panjang teks"
+                    onClick={() => setPassageWordCount((w) => Math.max(260, w - 40))}
+                    className="w-7 h-7 rounded-lg bg-[var(--surface-muted)] hover:bg-[var(--border)] flex items-center justify-center text-[var(--ink)]"
+                  >
+                    <Minus className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Tambah panjang teks"
+                    onClick={() => setPassageWordCount((w) => Math.min(680, w + 40))}
+                    className="w-7 h-7 rounded-lg bg-[var(--surface-muted)] hover:bg-[var(--border)] flex items-center justify-center text-[var(--ink)]"
+                  >
+                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+              <span className="text-[11px] text-[var(--ink-muted)] font-mono-num">
+                Rentang 260–680
+              </span>
             </div>
           </div>
 
@@ -521,7 +611,7 @@ export function GeneratorView() {
             <legend className="text-xs font-medium text-[var(--ink-secondary)]">
               Tipe Soal yang Diinginkan
             </legend>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {ALL_TYPES.map((t) => {
                 const checked = selectedTypes.includes(t);
                 return (
@@ -529,130 +619,234 @@ export function GeneratorView() {
                     key={t}
                     type="button"
                     onClick={() => toggleType(t)}
-                    className={`text-left text-xs px-3 py-2 rounded-lg border transition-colors ${
+                    className={`flex items-center gap-2 text-left text-xs px-3.5 py-2.5 rounded-xl border transition-all ${
                       checked
-                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
-                        : 'border-[var(--border)] text-[var(--ink-secondary)] hover:bg-[var(--surface-muted)]'
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink)] font-semibold'
+                        : 'border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--ink-secondary)] hover:border-[var(--accent)]/50'
                     }`}
                   >
-                    {EXERCISE_TYPE_LABELS[t]}
+                    {checked && (
+                      <Check className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" aria-hidden="true" />
+                    )}
+                    <span className="truncate">{EXERCISE_TYPE_LABELS[t]}</span>
                   </button>
                 );
               })}
             </div>
           </fieldset>
 
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="gen-notes" className="text-xs font-medium text-[var(--ink-secondary)]">
-              Instruksi Tambahan (Opsional)
-            </label>
-            <textarea
-              id="gen-notes"
-              rows={3}
-              value={customInstructions}
-              onChange={(e) => setCustomInstructions(e.target.value)}
-              placeholder="Contoh: Fokus pada pengecoh parafrase kuantifier dan sertakan penjelasan perbandingan antara FALSE dan NOT GIVEN."
-              className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
-            />
-          </div>
+          {/* Progressive Disclosure for Notes & QA Flags */}
+          <div className="border-t border-[var(--border)] pt-3">
+            <button
+              type="button"
+              onClick={() => setShowAdvanced((v) => !v)}
+              className="text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink)] inline-flex items-center gap-1.5"
+            >
+              <span>Instruksi tambahan &amp; opsi audit AI</span>
+              {showAdvanced ? (
+                <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+            </button>
 
-          <div className="flex flex-col gap-2 pt-1 border-t border-[var(--border)]">
-            <label className="flex items-center gap-2.5 text-xs text-[var(--ink-secondary)]">
-              <input
-                type="checkbox"
-                checked={runAiReview}
-                onChange={(e) => setRunAiReview(e.target.checked)}
-                className="accent-[var(--accent)] w-4 h-4"
-              />
-              <span>Jalankan tinjauan kualitas AI kedua setelah validasi deterministik</span>
-            </label>
-
-            <label className="flex items-center gap-2.5 text-xs text-[var(--ink-secondary)]">
-              <input
-                type="checkbox"
-                checked={runDupScreen && intelligenceConfig.embeddingEnabled}
-                disabled={!intelligenceConfig.embeddingEnabled}
-                onChange={(e) => setRunDupScreen(e.target.checked)}
-                className="accent-[var(--accent)] w-4 h-4 disabled:opacity-40"
-              />
-              <span>
-                Screening kemiripan duplikasi semantik (Embedding 2, opsional)
-              </span>
-            </label>
-
-            <label className="flex items-center gap-2.5 text-xs text-[var(--ink-secondary)]">
-              <input
-                type="checkbox"
-                checked={runDecisionQA && intelligenceConfig.decisionEnabled}
-                disabled={!intelligenceConfig.decisionEnabled}
-                onChange={(e) => setRunDecisionQA(e.target.checked)}
-                className="accent-[var(--accent)] w-4 h-4 disabled:opacity-40"
-              />
-              <span>
-                Audit dukungan jawaban & ambiguitas (Decision 2 Preview, maks. 4 soal)
-              </span>
-            </label>
+            {showAdvanced && (
+              <div className="mt-3 flex flex-col gap-3">
+                <textarea
+                  id="gen-notes"
+                  rows={2}
+                  value={customInstructions}
+                  onChange={(e) => setCustomInstructions(e.target.value)}
+                  placeholder="Contoh: Fokus pada parafrase kuantifier antara FALSE dan NOT GIVEN."
+                  className="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-2 text-xs text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
+                />
+                <div className="flex flex-col gap-2">
+                  <label className="flex items-center gap-2.5 text-xs text-[var(--ink-secondary)]">
+                    <input
+                      type="checkbox"
+                      checked={runAiReview}
+                      onChange={(e) => setRunAiReview(e.target.checked)}
+                      className="accent-[var(--accent)] w-4 h-4"
+                    />
+                    <span>Jalankan tinjauan kualitas AI kedua</span>
+                  </label>
+                  <label className="flex items-center gap-2.5 text-xs text-[var(--ink-secondary)]">
+                    <input
+                      type="checkbox"
+                      checked={runDupScreen && intelligenceConfig.embeddingEnabled}
+                      disabled={!intelligenceConfig.embeddingEnabled}
+                      onChange={(e) => setRunDupScreen(e.target.checked)}
+                      className="accent-[var(--accent)] w-4 h-4 disabled:opacity-40"
+                    />
+                    <span>Screening duplikasi semantik (Embedding 2)</span>
+                  </label>
+                  <label className="flex items-center gap-2.5 text-xs text-[var(--ink-secondary)]">
+                    <input
+                      type="checkbox"
+                      checked={runDecisionQA && intelligenceConfig.decisionEnabled}
+                      disabled={!intelligenceConfig.decisionEnabled}
+                      onChange={(e) => setRunDecisionQA(e.target.checked)}
+                      className="accent-[var(--accent)] w-4 h-4 disabled:opacity-40"
+                    />
+                    <span>Audit ambiguitas jawaban (Decision 2)</span>
+                  </label>
+                </div>
+              </div>
+            )}
           </div>
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white dark:text-slate-950 text-sm font-semibold disabled:opacity-60 transition-colors"
+            className="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl rhetora-btn-gradient text-white text-sm font-bold disabled:opacity-60 transition-transform active:scale-[0.99]"
           >
             {loading ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Menghasilkan & Memvalidasi...</span>
+                <span>Menghasilkan &amp; Memvalidasi...</span>
               </>
             ) : (
               <>
-                <Sparkles className="w-4 h-4" />
-                <span>Hasilkan Paket Latihan</span>
+                <Sparkles className="w-4 h-4" aria-hidden="true" />
+                <span>Generate {questionCount} Soal Sekarang</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </>
             )}
           </button>
         </form>
 
-        {/* Results / Quality Gate */}
-        <section className="lg:col-span-7 flex flex-col gap-4">
+        {/* Right: Pratinjau & Validasi AI */}
+        <section className="lg:col-span-6 bg-[var(--surface)] border border-[var(--border)] rounded-3xl p-6 flex flex-col gap-5">
+          <h2 className="font-display text-lg font-bold text-[var(--ink)] inline-flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-[var(--accent)]" aria-hidden="true" />
+            <span>Pratinjau &amp; Validasi AI</span>
+          </h2>
+
           {error && (
             <div
               role="alert"
-              className="bg-rose-50 dark:bg-rose-950/30 border border-rose-300 dark:border-rose-800 rounded-xl p-5 flex items-start gap-3 text-sm text-[var(--ink)]"
+              className="bg-rose-500/10 border border-rose-500/40 rounded-2xl p-5 flex items-start gap-3 text-sm text-[var(--ink)]"
             >
-              <AlertTriangle className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+              <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
               <div>
                 <p className="font-semibold">Generasi belum berhasil</p>
-                <p className="text-xs text-[var(--ink-secondary)] mt-1 leading-relaxed">
-                  {error}
-                </p>
+                <p className="text-xs text-[var(--ink-secondary)] mt-1 leading-relaxed">{error}</p>
+                {errorTrace.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 mt-2.5 text-[11px] font-mono-num">
+                    <span className="text-[var(--ink-muted)] mr-0.5">Jalur failover:</span>
+                    {errorTrace.map((step, i) => (
+                      <React.Fragment key={`err-${step.slot}-${step.model}-${i}`}>
+                        {i > 0 && (
+                          <ArrowRight className="w-3 h-3 text-[var(--ink-muted)]" aria-hidden="true" />
+                        )}
+                        <span className="text-rose-300">
+                          #{step.slot} · {formatTraceReason(step.reasonKind)}
+                        </span>
+                      </React.Fragment>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           )}
 
           {!result && !loading && !error && (
-            <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-8 text-sm text-[var(--ink-secondary)] leading-relaxed">
-              Konfigurasikan parameter di sebelah kiri lalu jalankan generasi. Sistem tidak akan
-              memasukkan soal yang gagal verifikasi kutipan teks atau format jawaban ke Bank Soal.
+            <div className="flex-1 flex flex-col items-center justify-center text-center py-8 px-4 gap-6">
+              <div className="relative w-24 h-24 rounded-full bg-[var(--accent-soft)] border border-[var(--border-accent)] flex items-center justify-center">
+                <div className="w-16 h-16 rounded-full bg-[var(--accent-soft)] border border-[var(--border-accent)] flex items-center justify-center">
+                  <Sparkles className="w-7 h-7 text-[var(--accent)]" aria-hidden="true" />
+                </div>
+              </div>
+
+              <div>
+                <p className="font-display text-2xl font-bold text-[var(--ink)]">
+                  Siap Meracik Soal
+                </p>
+                <p className="text-sm text-[var(--ink-secondary)] mt-2 max-w-sm leading-relaxed">
+                  Atur parameter di sebelah kiri lalu klik Generate. AI akan menyusun bacaan
+                  orisinal dan memverifikasi bukti kutipan setiap jawaban.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 w-full pt-2">
+                {[
+                  'Cek Kutipan Otomatis',
+                  'Format IELTS Valid',
+                  'Langsung Masuk Bank Soal',
+                ].map((item) => (
+                  <div
+                    key={item}
+                    className="rounded-2xl border border-emerald-500/25 bg-emerald-500/10 p-3.5 flex flex-col items-center gap-2 text-center"
+                  >
+                    <CheckCircle2 className="w-4 h-4 text-[var(--success)]" aria-hidden="true" />
+                    <span className="text-xs font-semibold text-[var(--ink)] leading-snug">
+                      {item}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {loading && !result && (
+            <div className="flex-1 flex flex-col items-center justify-center text-center py-12 gap-3">
+              <Loader2 className="w-8 h-8 animate-spin text-[var(--accent)]" />
+              <p className="font-display text-lg font-bold text-[var(--ink)]">
+                Meracik &amp; Memvalidasi...
+              </p>
+              <p className="text-xs text-[var(--ink-secondary)] max-w-xs">
+                Sistem sedang menyusun bacaan, membuat soal, dan mengecek kutipan teks bukti.
+              </p>
             </div>
           )}
 
           {result && (
-            <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-6 flex flex-col gap-5">
+            <div className="flex flex-col gap-4">
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-[var(--border)] pb-4">
                 <div>
                   <p className="text-xs text-[var(--ink-muted)] font-mono-num">
                     {result.providerUsed} ({result.modelUsed}
-                    {result.slotUsed ? ` · Slot #${result.slotUsed}` : ''}
-                    {result.failovers ? ` · ${result.failovers}x zero-wait failover` : ''}
+                    {result.slotUsed
+                      ? ` · Slot #${result.slotUsed}${result.poolSize ? `/${result.poolSize}` : ''}`
+                      : ''}
+                    {result.failovers ? ` · ${result.failovers}× failover` : ''}
                     {result.validatorModelUsed ? ` · Audit: ${result.validatorModelUsed}` : ''}) ·{' '}
                     {(result.durationMs / 1000).toFixed(1)} dtk
                   </p>
-                  <h2 className="font-display text-xl font-semibold text-[var(--ink)] mt-1">
+                  {result.attemptsTrace && result.attemptsTrace.length > 1 && (
+                    <div className="flex flex-wrap items-center gap-1.5 mt-1.5 text-[11px] font-mono-num">
+                      <span className="text-[var(--ink-muted)] mr-0.5">Failover:</span>
+                      {result.attemptsTrace.map((step, i) => (
+                        <React.Fragment key={`ok-${step.slot}-${step.model}-${i}`}>
+                          {i > 0 && (
+                            <ArrowRight className="w-3 h-3 text-[var(--ink-muted)]" aria-hidden="true" />
+                          )}
+                          <span
+                            className={
+                              step.status === 'ok'
+                                ? 'text-[var(--success)] font-semibold'
+                                : 'text-[var(--warning)]'
+                            }
+                          >
+                            #{step.slot} ·{' '}
+                            {step.status === 'ok'
+                              ? `OK (${step.latencyMs}ms)`
+                              : formatTraceReason(step.reasonKind)}
+                          </span>
+                        </React.Fragment>
+                      ))}
+                    </div>
+                  )}
+                  <h3 className="font-display text-xl font-bold text-[var(--ink)] mt-1">
                     {result.passage.title}
-                  </h2>
-                  <p className="text-xs text-[var(--ink-secondary)] mt-1">
-                    {result.passage.wordCount} kata · Lulus: <strong className="text-emerald-700 dark:text-emerald-400">{result.approvedQuestions.length}</strong> · Ditolak: <strong className="text-rose-700 dark:text-rose-400">{result.rejectedQuestions.length}</strong>
+                  </h3>
+                  <p className="text-xs text-[var(--ink-secondary)] mt-1 font-mono-num">
+                    {result.passage.wordCount} kata · Lulus:{' '}
+                    <strong className="text-[var(--success)]">
+                      {result.approvedQuestions.length}
+                    </strong>{' '}
+                    · Ditolak:{' '}
+                    <strong className="text-rose-400">{result.rejectedQuestions.length}</strong>
                   </p>
                 </div>
 
@@ -660,25 +854,23 @@ export function GeneratorView() {
                   type="button"
                   disabled={result.approvedQuestions.length === 0 || savedId === result.passage.id}
                   onClick={() => void handleSave()}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white dark:text-slate-950 text-xs font-semibold disabled:opacity-50 whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl rhetora-btn-gradient text-white text-xs font-bold disabled:opacity-50 whitespace-nowrap shrink-0"
                 >
                   <Save className="w-3.5 h-3.5" />
                   <span>
-                    {savedId === result.passage.id
-                      ? 'Tersimpan di Bank Soal'
-                      : 'Simpan yang Lulus'}
+                    {savedId === result.passage.id ? 'Tersimpan' : 'Simpan yang Lulus'}
                   </span>
                 </button>
               </div>
 
               {result.reviewSummary && (
-                <p className="text-xs text-[var(--ink-secondary)] bg-[var(--surface-muted)] rounded-lg p-3">
+                <p className="text-xs text-[var(--ink-secondary)] bg-[var(--surface-muted)] rounded-xl p-3">
                   <strong>Ringkasan Tinjauan AI:</strong> {result.reviewSummary}
                 </p>
               )}
 
               {(qaRunning || dupResult) && (
-                <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/50 p-3.5 text-xs flex flex-col gap-1.5">
+                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)]/50 p-3.5 text-xs flex flex-col gap-1.5">
                   <div className="flex items-center gap-1.5 font-semibold text-[var(--ink)]">
                     {qaRunning ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--accent)]" />
@@ -694,44 +886,32 @@ export function GeneratorView() {
                   {dupResult && (
                     <p className="text-[var(--ink-secondary)] leading-relaxed">{dupResult.note}</p>
                   )}
-                  {dupResult && dupResult.flagged.length > 0 && (
-                    <ul className="list-disc list-inside text-amber-700 dark:text-amber-300 space-y-0.5 mt-0.5">
-                      {dupResult.flagged.map((f) => (
-                        <li key={f.id}>
-                          {f.title} (cosine {f.similarity.toFixed(3)})
-                        </li>
-                      ))}
-                    </ul>
-                  )}
                 </div>
               )}
 
-              <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-3 max-h-[520px] overflow-y-auto pr-1">
                 {result.approvedQuestions.map((q) => {
                   const dec = decisionQA[q.id];
                   return (
                     <div
                       key={q.id}
-                      className="border border-emerald-600/35 bg-emerald-50/30 dark:bg-emerald-950/15 rounded-lg p-4 text-xs flex flex-col gap-1.5"
+                      className="border border-emerald-500/30 bg-emerald-500/10 rounded-xl p-4 text-xs flex flex-col gap-1.5"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 font-semibold text-emerald-800 dark:text-emerald-300">
+                        <div className="flex items-center gap-1.5 font-semibold text-[var(--success)]">
                           <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>Lulus · {EXERCISE_TYPE_LABELS[q.type]} · Paragraf {q.evidenceParagraph}</span>
+                          <span>
+                            Lulus · {EXERCISE_TYPE_LABELS[q.type]} · Paragraf {q.evidenceParagraph}
+                          </span>
                         </div>
                         {dec && !dec.error && dec.supportedProb !== undefined && (
                           <span className="font-mono-num text-[11px] text-[var(--ink-secondary)]">
-                            D2 support {(dec.supportedProb * 100).toFixed(0)}% · ambig {(dec.ambiguousProb! * 100).toFixed(0)}% ({dec.latencyMs} ms)
+                            D2 {(dec.supportedProb * 100).toFixed(0)}%
                           </span>
                         )}
                       </div>
                       <p className="text-sm text-[var(--ink)]">{q.prompt}</p>
                       <p className="text-[var(--ink-muted)]">Bukti: “{q.evidenceQuote}”</p>
-                      {dec?.error && (
-                        <p className="text-[11px] text-amber-700 dark:text-amber-300">
-                          Audit Decision 2: {dec.error}
-                        </p>
-                      )}
                     </div>
                   );
                 })}
@@ -739,16 +919,14 @@ export function GeneratorView() {
                 {result.rejectedQuestions.map((q) => (
                   <div
                     key={q.id}
-                    className="border border-rose-600/35 bg-rose-50/30 dark:bg-rose-950/15 rounded-lg p-4 text-xs flex flex-col gap-1"
+                    className="border border-rose-500/30 bg-rose-500/10 rounded-xl p-4 text-xs flex flex-col gap-1"
                   >
-                    <div className="flex items-center gap-1.5 font-semibold text-rose-800 dark:text-rose-300">
+                    <div className="flex items-center gap-1.5 font-semibold text-rose-400">
                       <XCircle className="w-3.5 h-3.5" />
-                      <span>Ditolak Quality Gate · {EXERCISE_TYPE_LABELS[q.type]}</span>
+                      <span>Ditolak · {EXERCISE_TYPE_LABELS[q.type]}</span>
                     </div>
                     <p className="text-sm text-[var(--ink)]">{q.prompt}</p>
-                    <p className="text-rose-700 dark:text-rose-300">
-                      Alasan: {q.validationIssues.join(' · ')}
-                    </p>
+                    <p className="text-rose-300">Alasan: {q.validationIssues.join(' · ')}</p>
                   </div>
                 ))}
               </div>

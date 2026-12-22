@@ -273,7 +273,7 @@ export function ExtensiveReconstructionPanel({
               <button
                 type="submit"
                 disabled={reconstructionText.trim().length < 15 || submittingRecon}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white dark:text-slate-950 text-xs font-semibold disabled:opacity-40"
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] text-xs font-bold disabled:opacity-40"
               >
                 {submittingRecon ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -392,7 +392,7 @@ export function ExtensiveReconstructionPanel({
                       type="button"
                       onClick={() => void handleGlobalSubmit()}
                       disabled={!isResponseReady(activeGlobalQ, globalDraft)}
-                      className="px-4 py-2 rounded-lg bg-[var(--accent)] text-white dark:text-slate-950 text-xs font-semibold disabled:opacity-40"
+                      className="px-4 py-2 rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] text-xs font-bold disabled:opacity-40"
                     >
                       Periksa
                     </button>

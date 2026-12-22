@@ -9,6 +9,8 @@ import {
   type GeminiPoolStatusSnapshot,
   type GeminiTierModel,
   type KeyTokenFormat,
+  type PoolAttemptTrace,
+  type PoolRoutingStrategy,
   type ProviderPoolSlotSnapshot,
   type ProviderPoolStatusSnapshot,
   type SlotModelStatus,
@@ -21,11 +23,12 @@ export interface PoolKeyEntry {
   apiKey: string;
 }
 
-export type PoolFailureKind = 'rate_limit' | 'invalid_key' | 'model_access' | 'transient' | 'fatal';
+export type PoolFailureKind = 'rate_limit' | 'quota_exhausted' | 'invalid_key' | 'model_access' | 'transient' | 'fatal';
 
 export interface PoolExecutionError extends Error {
   code?: string;
   status?: number;
+  attemptsTrace?: PoolAttemptTrace[];
 }
 
 export interface PoolCallResult<T> {
@@ -35,6 +38,7 @@ export interface PoolCallResult<T> {
   keyFormat: KeyTokenFormat;
   failovers: number;
   modelFallbackUsed: boolean;
+  attemptsTrace: PoolAttemptTrace[];
 }
 
 const PLACEHOLDER_TOKENS = new Set([
@@ -134,6 +138,53 @@ export function parseProviderKeyPoolFromEnv(
   return entries;
 }
 
+/**
+ * Parses up to MAX_POOL_KEYS (6) user-supplied BYOK API keys for per-request
+ * proxy calls without storing plaintext keys on the server.
+ */
+export function parseUserSuppliedApiKeys(
+  raw: string | undefined | null,
+  maxKeys = MAX_POOL_KEYS
+): PoolKeyEntry[] {
+  if (!raw) return [];
+  const rawCandidates = splitTokens(raw);
+  const seen = new Set<string>();
+  const entries: PoolKeyEntry[] = [];
+
+  for (const candidate of rawCandidates) {
+    if (candidate.length < 8 || candidate.length > 512) continue;
+    if (/[\s\x00-\x1f\x7f]/.test(candidate)) continue;
+    if (PLACEHOLDER_TOKENS.has(candidate.toUpperCase()) || candidate.startsWith('MY_')) {
+      continue;
+    }
+    if (seen.has(candidate)) continue;
+    seen.add(candidate);
+    const format = classifyTokenFormat(candidate) ?? 'custom_token';
+    entries.push({
+      slot: entries.length + 1,
+      fingerprint: fingerprintKey(candidate),
+      format,
+      apiKey: candidate,
+    });
+    if (entries.length >= maxKeys) break;
+  }
+
+  return entries;
+}
+
+/**
+ * Redacts any supplied API keys from error messages returned to the browser.
+ */
+export function sanitizeSecretFromText(text: string, keys: PoolKeyEntry[]): string {
+  let out = text;
+  for (const entry of keys) {
+    if (entry.apiKey && out.includes(entry.apiKey)) {
+      out = out.split(entry.apiKey).join('[REDACTED]');
+    }
+  }
+  return out;
+}
+
 export function getServerDefaultBaseUrlFromEnv(
   env: Record<string, string | undefined> = process.env
 ): string {
@@ -162,9 +213,11 @@ export function parseRetryDelayMs(errorMessage: string, defaultMs = 60_000): num
   return defaultMs;
 }
 
+const INVALID_KEY_TTL_MS = 5 * 60_000;
+
 export class ZeroWaitProviderPool {
   private readonly cooldowns = new Map<string, { until: number; reason: string }>();
-  private readonly invalidKeys = new Set<string>();
+  private readonly invalidKeys = new Map<string, number>();
   private readonly cursors = new Map<string, number>();
   private totalRequests = 0;
   private zeroWaitFailovers = 0;
@@ -179,10 +232,19 @@ export class ZeroWaitProviderPool {
         this.cooldowns.delete(k);
       }
     }
+    for (const [fp, until] of this.invalidKeys.entries()) {
+      if (until <= now) {
+        this.invalidKeys.delete(fp);
+      }
+    }
   }
 
   public isSlotModelReady(fingerprint: string, model: string, now = Date.now()): boolean {
-    if (this.invalidKeys.has(fingerprint)) return false;
+    const invalidUntil = this.invalidKeys.get(fingerprint);
+    if (invalidUntil !== undefined) {
+      if (invalidUntil > now) return false;
+      this.invalidKeys.delete(fingerprint);
+    }
     const cd = this.cooldowns.get(this.cooldownKey(fingerprint, model));
     if (!cd) return true;
     if (cd.until <= now) {
@@ -205,8 +267,21 @@ export class ZeroWaitProviderPool {
     });
   }
 
-  public markKeyInvalid(fingerprint: string): void {
-    this.invalidKeys.add(fingerprint);
+  public markKeyInvalid(fingerprint: string, now = Date.now(), ttlMs = INVALID_KEY_TTL_MS): void {
+    this.invalidKeys.set(fingerprint, now + Math.max(5_000, ttlMs));
+  }
+
+  public clearStateForKeys(fingerprints: string[]): void {
+    const target = new Set(fingerprints);
+    for (const fp of target) {
+      this.invalidKeys.delete(fp);
+    }
+    for (const k of this.cooldowns.keys()) {
+      const fp = k.split('::')[0];
+      if (fp && target.has(fp)) {
+        this.cooldowns.delete(k);
+      }
+    }
   }
 
   public getShortestCooldownSec(
@@ -217,7 +292,7 @@ export class ZeroWaitProviderPool {
     this.pruneExpired(now);
     let minMs = Infinity;
     for (const key of keys) {
-      if (this.invalidKeys.has(key.fingerprint)) continue;
+      if ((this.invalidKeys.get(key.fingerprint) ?? 0) > now) continue;
       for (const model of models) {
         const cd = this.cooldowns.get(this.cooldownKey(key.fingerprint, model));
         if (!cd) return 0;
@@ -231,10 +306,11 @@ export class ZeroWaitProviderPool {
   private orderedKeysForModel(
     keys: PoolKeyEntry[],
     model: string,
-    now: number
+    now: number,
+    strategy: PoolRoutingStrategy
   ): PoolKeyEntry[] {
     const ready = keys.filter((k) => this.isSlotModelReady(k.fingerprint, model, now));
-    if (ready.length <= 1) return ready;
+    if (ready.length <= 1 || strategy === 'priority') return ready;
 
     const cursor = (this.cursors.get(model) ?? 0) % ready.length;
     this.cursors.set(model, (cursor + 1) % ready.length);
@@ -244,11 +320,13 @@ export class ZeroWaitProviderPool {
   public async execute<T>(opts: {
     keys: PoolKeyEntry[];
     models: string[];
+    strategy?: PoolRoutingStrategy;
     nowFn?: () => number;
     classifyError: (err: unknown) => { kind: PoolFailureKind; message: string };
     run: (key: PoolKeyEntry, model: string) => Promise<T>;
   }): Promise<PoolCallResult<T>> {
     const nowFn = opts.nowFn ?? Date.now;
+    const strategy: PoolRoutingStrategy = opts.strategy ?? 'round_robin';
     const now = nowFn();
     this.pruneExpired(now);
     this.totalRequests += 1;
@@ -265,13 +343,21 @@ export class ZeroWaitProviderPool {
     let failovers = 0;
     let lastError: unknown = null;
     let attemptedAny = false;
+    const attemptsTrace: PoolAttemptTrace[] = [];
 
     for (const model of candidateModels) {
-      const orderedKeys = this.orderedKeysForModel(opts.keys, model, nowFn());
+      const orderedKeys = this.orderedKeysForModel(opts.keys, model, nowFn(), strategy);
       for (const keyEntry of orderedKeys) {
         attemptedAny = true;
+        const attemptStart = nowFn();
         try {
           const value = await opts.run(keyEntry, model);
+          attemptsTrace.push({
+            slot: keyEntry.slot,
+            model,
+            status: 'ok',
+            latencyMs: Math.max(0, nowFn() - attemptStart),
+          });
           if (failovers > 0) {
             this.zeroWaitFailovers += failovers;
           }
@@ -282,11 +368,21 @@ export class ZeroWaitProviderPool {
             keyFormat: keyEntry.format,
             failovers,
             modelFallbackUsed: model !== primaryModel,
+            attemptsTrace,
           };
         } catch (err) {
           lastError = err;
           const classified = opts.classifyError(err);
           const failureNow = nowFn();
+          const attemptLatency = Math.max(0, failureNow - attemptStart);
+
+          attemptsTrace.push({
+            slot: keyEntry.slot,
+            model,
+            status: 'failed',
+            reasonKind: classified.kind,
+            latencyMs: attemptLatency,
+          });
 
           if (classified.kind === 'rate_limit') {
             const delayMs = parseRetryDelayMs(classified.message);
@@ -300,8 +396,19 @@ export class ZeroWaitProviderPool {
             failovers += 1;
             continue;
           }
+          if (classified.kind === 'quota_exhausted') {
+            this.markModelCooldown(
+              keyEntry.fingerprint,
+              model,
+              180_000,
+              classified.message,
+              failureNow
+            );
+            failovers += 1;
+            continue;
+          }
           if (classified.kind === 'invalid_key') {
-            this.markKeyInvalid(keyEntry.fingerprint);
+            this.markKeyInvalid(keyEntry.fingerprint, failureNow);
             failovers += 1;
             continue;
           }
@@ -327,6 +434,9 @@ export class ZeroWaitProviderPool {
             failovers += 1;
             continue;
           }
+          if (err && typeof err === 'object') {
+            (err as PoolExecutionError).attemptsTrace = attemptsTrace;
+          }
           throw err;
         }
       }
@@ -335,19 +445,24 @@ export class ZeroWaitProviderPool {
     if (!attemptedAny || lastError === null) {
       const waitSec = this.getShortestCooldownSec(opts.keys, candidateModels, nowFn());
       const allInvalid =
-        opts.keys.length > 0 && opts.keys.every((k) => this.invalidKeys.has(k.fingerprint));
+        opts.keys.length > 0 &&
+        opts.keys.every((k) => (this.invalidKeys.get(k.fingerprint) ?? 0) > nowFn());
       const err: PoolExecutionError = new Error(
         allInvalid
-          ? 'Semua API key pada pool server ditolak (401/403). Periksa variabel Environment / Secrets.'
-          : `Semua ${opts.keys.length} kunci & ${candidateModels.length} model failover sedang dalam masa jeda kuota (tercepat siap dalam ${waitSec} dtk).`
+          ? 'Semua API key pada pool ditolak sementara (401/403). Periksa kembali key atau tekan Reset Status Pool.'
+          : `Semua ${opts.keys.length} API key & ${candidateModels.length} model failover sedang jeda kuota (tercepat siap dalam ${waitSec} dtk).`
       );
       err.code = allInvalid ? 'INVALID_KEY' : 'RATE_LIMITED';
       err.status = allInvalid ? 401 : 429;
+      err.attemptsTrace = attemptsTrace;
       throw err;
     }
 
     if (failovers > 0) {
       this.zeroWaitFailovers += failovers;
+    }
+    if (lastError && typeof lastError === 'object') {
+      (lastError as PoolExecutionError).attemptsTrace = attemptsTrace;
     }
     throw lastError;
   }
@@ -363,7 +478,7 @@ export class ZeroWaitProviderPool {
     const models = normalizeFailoverModels(activeModels);
 
     const slots: ProviderPoolSlotSnapshot[] = keys.map((key) => {
-      const isInvalid = this.invalidKeys.has(key.fingerprint);
+      const isInvalid = (this.invalidKeys.get(key.fingerprint) ?? 0) > now;
       const modelMap: Record<string, SlotModelStatus> = {};
 
       for (const m of models) {
