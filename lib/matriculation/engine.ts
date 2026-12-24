@@ -3,6 +3,7 @@ import {
   CORE_COMPETENCIES,
   DEFAULT_MATRICULATION_CONFIG,
   ERROR_GUIDANCE_ID,
+  LEGACY_TO_NEW_COMPETENCY,
   type MatriculationConfig,
 } from './config';
 import { isQuestionEligibleForDelivery, normalizeMatText } from './validation';
@@ -10,6 +11,7 @@ import type {
   CompetencyId,
   FluencyProfile,
   FluencyTrend,
+  LegacyCompetencyId,
   LongitudinalLearnerMemory,
   MatActiveSession,
   MatAttemptRecord,
@@ -36,6 +38,16 @@ function computeMedian(values: number[]): number | null {
   return sorted.length % 2 === 0
     ? Math.round((sorted[mid - 1] + sorted[mid]) / 2)
     : Math.round(sorted[mid]);
+}
+
+export function normalizeCompetencyId(raw: string): CompetencyId {
+  if ((CORE_COMPETENCIES as string[]).includes(raw)) {
+    return raw as CompetencyId;
+  }
+  if (raw in LEGACY_TO_NEW_COMPETENCY) {
+    return LEGACY_TO_NEW_COMPETENCY[raw as LegacyCompetencyId];
+  }
+  return 'VOC_COL';
 }
 
 export function createInitialCompetencyProfile(competencyId: CompetencyId): MatCompetencyProfile {
@@ -71,15 +83,22 @@ export function createInitialCompetencyProfile(competencyId: CompetencyId): MatC
 
 export function createAllInitialCompetencies(): Record<CompetencyId, MatCompetencyProfile> {
   return {
-    VOC: createInitialCompetencyProfile('VOC'),
-    PHR: createInitialCompetencyProfile('PHR'),
-    IDM: createInitialCompetencyProfile('IDM'),
-    COL: createInitialCompetencyProfile('COL'),
-    CTX: createInitialCompetencyProfile('CTX'),
+    VOC_COL: createInitialCompetencyProfile('VOC_COL'),
+    GRAMMAR: createInitialCompetencyProfile('GRAMMAR'),
+    PARAPHRASE: createInitialCompetencyProfile('PARAPHRASE'),
+    COHESION: createInitialCompetencyProfile('COHESION'),
+    MAIN_IDEA: createInitialCompetencyProfile('MAIN_IDEA'),
+    SCAN_EVIDENCE: createInitialCompetencyProfile('SCAN_EVIDENCE'),
+    INFERENCE_CRIT: createInitialCompetencyProfile('INFERENCE_CRIT'),
+    APPLIED_COMM: createInitialCompetencyProfile('APPLIED_COMM'),
   };
 }
 
-export function createInitialCycle(userId: string, cycleNumber = 1, nowIso = new Date().toISOString()): MatCycleRecord {
+export function createInitialCycle(
+  userId: string,
+  cycleNumber = 1,
+  nowIso = new Date().toISOString()
+): MatCycleRecord {
   return {
     cycleId: `mat-cycle-${cycleNumber}-${Date.now()}`,
     userId,
@@ -96,19 +115,34 @@ export function createInitialCycle(userId: string, cycleNumber = 1, nowIso = new
 
 export function classifyMatError(question: MatQuestionItem, userAnswer: string): MatErrorCategory {
   if (!userAnswer.trim()) return 'incomplete_answer';
+  if (question.commonErrorCategory) {
+    return question.commonErrorCategory;
+  }
   if (question.questionType === 'sentence_completion' && (!question.options || question.options.length === 0)) {
     return 'spelling_or_form';
   }
   switch (question.competencyId) {
-    case 'PHR':
-    case 'IDM':
-      return 'literal_misinterpretation';
-    case 'COL':
-      return 'collocation_mismatch';
-    case 'CTX':
+    case 'VOC_COL':
+      return question.questionType === 'collocation_matching'
+        ? 'collocation_mismatch'
+        : question.questionType === 'synonym_selection'
+          ? 'false_synonym'
+          : 'nuance_confusion';
+    case 'GRAMMAR':
+      return 'grammar_agreement';
+    case 'PARAPHRASE':
+      return 'nuance_confusion';
+    case 'COHESION':
+      return question.questionType === 'reference_tracking'
+        ? 'reference_ambiguity'
+        : 'cohesion_mismatch';
+    case 'MAIN_IDEA':
+    case 'SCAN_EVIDENCE':
       return 'context_missed';
-    case 'VOC':
-      return question.questionType === 'synonym_selection' ? 'false_synonym' : 'nuance_confusion';
+    case 'INFERENCE_CRIT':
+      return 'overgeneralization';
+    case 'APPLIED_COMM':
+      return 'register_mismatch';
     default:
       return 'distractor_trap';
   }
@@ -390,7 +424,6 @@ export function processMatriculationAttempt(input: {
   const nowIso = input.nowIso ?? new Date().toISOString();
   const nowMs = Date.parse(nowIso);
 
-  // Idempotency guard: prevent duplicate attempts for same user + session + question
   const duplicate = input.existingAttempts.find(
     (a) =>
       a.userId === input.userId &&
@@ -489,7 +522,6 @@ export function processMatriculationAttempt(input: {
   if (!attempt.invalidated) {
     if (evalRes.correct) {
       consecutiveCorrect += 1;
-      // Remove concept from weak list if user got it right twice recently
       for (const cid of attempt.conceptIds) {
         const recentConcept = allCompAttempts.filter(
           (a) => !a.invalidated && a.conceptIds.includes(cid)
@@ -500,7 +532,6 @@ export function processMatriculationAttempt(input: {
         }
       }
     } else {
-      // Never auto-demote competency on a single mistake; reset streak & log error.
       consecutiveCorrect = 0;
       if (evalRes.errorCategory) {
         errorPatterns[evalRes.errorCategory] = (errorPatterns[evalRes.errorCategory] ?? 0) + 1;
@@ -510,7 +541,6 @@ export function processMatriculationAttempt(input: {
       }
     }
 
-    // Handle active Promotion Probe evaluation
     if (isProbeAttempt && promotionProbe?.active) {
       if (!promotionProbe.answeredIds.includes(attempt.questionId)) {
         promotionProbe.answeredIds = [...promotionProbe.answeredIds, attempt.questionId];
@@ -535,7 +565,6 @@ export function processMatriculationAttempt(input: {
       currentDifficulty < 5 &&
       !promotionProbe?.active
     ) {
-      // Five consecutive correct answers trigger a 3-question promotion probe at next level
       const nextDiff = Math.min(5, currentDifficulty + 1) as MatDifficultyLevel;
       const probeCandidates = getUnusedApprovedQuestions(
         input.questionPool,
@@ -557,7 +586,6 @@ export function processMatriculationAttempt(input: {
       }
     }
 
-    // Handle delayed Retention Check evaluation
     if (isRetentionAttempt && retentionCheck) {
       if (!retentionCheck.answeredIds.includes(attempt.questionId)) {
         retentionCheck.answeredIds = [...retentionCheck.answeredIds, attempt.questionId];
@@ -573,7 +601,6 @@ export function processMatriculationAttempt(input: {
           retentionStatus = 'failed';
           retentionCheck.lastOutcome = 'failed';
           retentionOutcome = 'failed';
-          // Return competency to reinforcement without deleting mastery history!
           retentionCheck = null;
         }
       }
@@ -605,7 +632,6 @@ export function processMatriculationAttempt(input: {
     nowMs,
   });
 
-  // Schedule delayed retention check when reaching Provisional Mastery for the first time
   let nextStatus = masteryEval.status;
   if (
     masteryEval.meetsProvisional &&
@@ -626,7 +652,6 @@ export function processMatriculationAttempt(input: {
     }
   }
 
-  // If retention check failed, explicitly reflect reinforcement state
   if (retentionOutcome === 'failed') {
     nextStatus = 'Developing';
   }
@@ -696,7 +721,7 @@ export function buildProfileSnapshot(
 ): MatCycleProfileSnapshot {
   const out = {} as MatCycleProfileSnapshot['competencies'];
   for (const id of CORE_COMPETENCIES) {
-    const c = competencies[id];
+    const c = competencies[id] ?? createInitialCompetencyProfile(id);
     out[id] = {
       difficulty: c.currentDifficulty,
       masteryStatus: c.masteryStatus,
@@ -719,7 +744,7 @@ export function createDiagnosticSession(input: {
   const cfg = input.config ?? DEFAULT_MATRICULATION_CONFIG;
   const nowIso = input.nowIso ?? new Date().toISOString();
   const delivered = getDeliveredQuestionIdsForUser(input.attempts, input.userId);
-  const perComp = Math.max(3, Math.floor(cfg.diagnosticTargetSize / CORE_COMPETENCIES.length));
+  const perComp = Math.max(2, Math.floor(cfg.diagnosticTargetSize / CORE_COMPETENCIES.length));
 
   const sections: MatSessionSection[] = [];
   const questionIds: string[] = [];
@@ -727,17 +752,20 @@ export function createDiagnosticSession(input: {
 
   for (const compId of CORE_COMPETENCIES) {
     const candidates = getUnusedApprovedQuestions(input.questionPool, delivered, compId);
-    // Pick across varied difficulties (1, 2, 3, 4) and formats
     const picked: MatQuestionItem[] = [];
     const targetDiffs: MatDifficultyLevel[] = [1, 2, 3, 4, 5];
     for (const d of targetDiffs) {
       if (picked.length >= perComp) break;
-      const match = candidates.find(
-        (q) =>
-          q.difficultyLevel === d &&
-          !picked.some((p) => p.questionId === q.questionId) &&
-          !picked.some((p) => p.questionType === q.questionType)
-      ) ?? candidates.find((q) => q.difficultyLevel === d && !picked.some((p) => p.questionId === q.questionId));
+      const match =
+        candidates.find(
+          (q) =>
+            q.difficultyLevel === d &&
+            !picked.some((p) => p.questionId === q.questionId) &&
+            !picked.some((p) => p.questionType === q.questionType)
+        ) ??
+        candidates.find(
+          (q) => q.difficultyLevel === d && !picked.some((p) => p.questionId === q.questionId)
+        );
       if (match) picked.push(match);
     }
     for (const q of candidates) {
@@ -804,7 +832,6 @@ export function selectAdaptiveSession(input: {
     return true;
   };
 
-  // Prioritize incomplete competencies with lowest accuracy first
   const orderedComps = [...CORE_COMPETENCIES].sort((a, b) => {
     if (input.focusCompetencyId === a) return -1;
     if (input.focusCompetencyId === b) return 1;
@@ -846,6 +873,8 @@ export function selectAdaptiveSession(input: {
     );
     if (candidates.length === 0) return undefined;
     const weakSet = new Set(input.competencies[compId].weakConceptIds);
+    const seenFormats = new Set(picked.filter((p) => p.competencyId === compId).map((p) => p.questionType));
+    const seenDomains = new Set(picked.filter((p) => p.competencyId === compId).map((p) => p.primaryDomain));
     const sorted = [...candidates].sort((a, b) => {
       const aWeak = preferWeakConcept && a.conceptIds.some((c) => weakSet.has(c)) ? 1 : 0;
       const bWeak = preferWeakConcept && b.conceptIds.some((c) => weakSet.has(c)) ? 1 : 0;
@@ -853,43 +882,78 @@ export function selectAdaptiveSession(input: {
       const aDist = Math.abs(a.difficultyLevel - preferredDifficulty);
       const bDist = Math.abs(b.difficultyLevel - preferredDifficulty);
       if (aDist !== bDist) return aDist - bDist;
+      // Encourage format & domain variety within a focused session
+      const aNovel = (seenFormats.has(a.questionType) ? 0 : 1) + (seenDomains.has(a.primaryDomain) ? 0 : 1);
+      const bNovel = (seenFormats.has(b.questionType) ? 0 : 1) + (seenDomains.has(b.primaryDomain) ? 0 : 1);
+      if (aNovel !== bNovel) return bNovel - aNovel;
       return a.questionId.localeCompare(b.questionId);
     });
     return sorted[0];
   };
 
-  // Step 2: Targeted practice (60%) — weak concepts & current difficulty
+  // Step 2: Targeted practice (60%)
   let targetedAdded = 0;
-  for (let round = 0; round < targetSize && targetedAdded < targetedQuota && picked.length < targetSize; round += 1) {
+  for (
+    let round = 0;
+    round < targetSize && targetedAdded < targetedQuota && picked.length < targetSize;
+    round += 1
+  ) {
+    let addedInRound = false;
     for (const compId of orderedComps) {
       if (targetedAdded >= targetedQuota || picked.length >= targetSize) break;
-      if (input.focusCompetencyId && compId !== input.focusCompetencyId && round < 2) continue;
+      if (input.focusCompetencyId && compId !== input.focusCompetencyId) continue;
       const q = pickBest(compId, input.competencies[compId].currentDifficulty, true);
-      if (pushUnique(q, 'targeted')) targetedAdded += 1;
+      if (pushUnique(q, 'targeted')) {
+        targetedAdded += 1;
+        addedInRound = true;
+      }
     }
+    if (!addedInRound) break;
   }
 
-  // Step 3: Progression (25%) — next difficulty band above current
+  // Step 3: Progression (25%)
   let progAdded = 0;
-  for (let round = 0; round < targetSize && progAdded < progressionQuota && picked.length < targetSize; round += 1) {
+  for (
+    let round = 0;
+    round < targetSize && progAdded < progressionQuota && picked.length < targetSize;
+    round += 1
+  ) {
+    let addedInRound = false;
     for (const compId of orderedComps) {
       if (progAdded >= progressionQuota || picked.length >= targetSize) break;
+      if (input.focusCompetencyId && compId !== input.focusCompetencyId) continue;
       const nextDiff = Math.min(5, input.competencies[compId].currentDifficulty + 1) as MatDifficultyLevel;
       const q = pickBest(compId, nextDiff, false);
-      if (pushUnique(q, 'progression')) progAdded += 1;
+      if (pushUnique(q, 'progression')) {
+        progAdded += 1;
+        addedInRound = true;
+      }
     }
+    if (!addedInRound) break;
   }
 
-  // Step 4: Retention (15%) — previously seen concepts with brand-new questions
+  // Step 4: Retention (15%)
   let retAdded = 0;
-  for (const compId of orderedComps) {
-    if (retAdded >= retentionQuota || picked.length >= targetSize) break;
-    const retDiff = Math.max(1, input.competencies[compId].currentDifficulty) as MatDifficultyLevel;
-    const q = pickBest(compId, retDiff, false);
-    if (pushUnique(q, 'retention')) retAdded += 1;
+  for (
+    let round = 0;
+    round < targetSize && retAdded < retentionQuota && picked.length < targetSize;
+    round += 1
+  ) {
+    let addedInRound = false;
+    for (const compId of orderedComps) {
+      if (retAdded >= retentionQuota || picked.length >= targetSize) break;
+      if (input.focusCompetencyId && compId !== input.focusCompetencyId) continue;
+      const retDiff = Math.max(1, input.competencies[compId].currentDifficulty) as MatDifficultyLevel;
+      const q = pickBest(compId, retDiff, false);
+      if (pushUnique(q, 'retention')) {
+        retAdded += 1;
+        addedInRound = true;
+      }
+    }
+    if (!addedInRound) break;
   }
 
-  // Step 5: Fill remaining capacity cleanly without ever repeating delivered questions
+  // Step 5: Fill remaining capacity cleanly without repeating delivered questions
   for (const compId of orderedComps) {
     while (picked.length < targetSize) {
       const q = pickBest(compId, input.competencies[compId].currentDifficulty, false);
@@ -898,9 +962,8 @@ export function selectAdaptiveSession(input: {
     }
   }
 
-  // Group into clear labeled sections so questions are never randomly shuffled
   const sections: MatSessionSection[] = [];
-  for (const compId of CORE_COMPETENCIES) {
+  for (const compId of orderedComps) {
     const ids = picked.filter((q) => q.competencyId === compId).map((q) => q.questionId);
     if (ids.length > 0) {
       sections.push({
@@ -1008,6 +1071,17 @@ export function createRetentionOrProbeSession(input: {
   };
 }
 
+const QUESTION_TYPES_BY_CLUSTER: Record<CompetencyId, MatQuestionType[]> = {
+  VOC_COL: ['contextual_vocabulary', 'collocation_matching', 'synonym_selection', 'sentence_completion'],
+  GRAMMAR: ['sentence_completion', 'error_identification', 'meaning_in_context', 'quick_response'],
+  PARAPHRASE: ['paraphrase_selection', 'expression_recognition', 'meaning_in_context'],
+  COHESION: ['reference_tracking', 'transition_choice', 'sentence_completion'],
+  MAIN_IDEA: ['main_idea_heading', 'contextual_interpretation'],
+  SCAN_EVIDENCE: ['evidence_locating', 'meaning_in_context'],
+  INFERENCE_CRIT: ['contextual_interpretation', 'meaning_in_context', 'evidence_locating'],
+  APPLIED_COMM: ['best_response', 'sentence_ordering', 'error_identification', 'expression_recognition'],
+};
+
 export function detectLowWatermarkBlueprints(input: {
   userId: string;
   questionPool: MatQuestionItem[];
@@ -1021,7 +1095,7 @@ export function detectLowWatermarkBlueprints(input: {
   const blueprints: QuestionGenerationBlueprint[] = [];
 
   for (const compId of CORE_COMPETENCIES) {
-    const profile = input.competencies[compId];
+    const profile = input.competencies[compId] ?? createInitialCompetencyProfile(compId);
     const unused = getUnusedApprovedQuestions(input.questionPool, delivered, compId);
     const unusedAtLevel = unused.filter((q) => q.difficultyLevel === profile.currentDifficulty);
 
@@ -1040,16 +1114,7 @@ export function detectLowWatermarkBlueprints(input: {
         competencyId: compId,
         conceptIds: targetConcepts,
         difficultyLevel: profile.currentDifficulty,
-        questionTypes:
-          compId === 'COL'
-            ? ['collocation_matching', 'sentence_completion', 'quick_response']
-            : compId === 'PHR'
-              ? ['expression_recognition', 'meaning_in_context', 'sentence_completion']
-              : compId === 'IDM'
-                ? ['expression_recognition', 'meaning_in_context', 'contextual_interpretation']
-                : compId === 'CTX'
-                  ? ['contextual_interpretation', 'meaning_in_context', 'sentence_completion']
-                  : ['contextual_vocabulary', 'synonym_selection', 'sentence_completion'],
+        questionTypes: QUESTION_TYPES_BY_CLUSTER[compId],
         learningObjective: COMPETENCY_META[compId].objectiveId,
         languageConfig: {
           questionLanguage: 'en',
@@ -1057,7 +1122,7 @@ export function detectLowWatermarkBlueprints(input: {
           exampleLanguage: 'en',
         },
         maxPromptWords: cfg.maxPromptWordsOrdinary,
-        contextCategories: ['work', 'education', 'daily', 'tech', 'academic', 'media'],
+        contextCategories: ['science', 'tech', 'social', 'law', 'economics', 'daily', 'work'],
         excludedQuestionIds: Array.from(delivered).slice(-60),
         semanticExclusions: input.questionPool
           .filter((q) => q.competencyId === compId)
@@ -1114,7 +1179,7 @@ export function buildLongitudinalMemory(input: {
 
   const recurringWeaknesses: RecurringWeaknessPattern[] = Array.from(errorMap.values())
     .sort((a, b) => b.count - a.count)
-    .slice(0, 6)
+    .slice(0, 8)
     .map((r) => ({
       competencyId: r.competencyId,
       errorCategory: r.errorCategory,
@@ -1160,7 +1225,7 @@ export function buildCycleReport(input: {
 
   const competencyDeltas = CORE_COMPETENCIES.map((id) => {
     const base = input.cycle.baselineProfile?.competencies[id];
-    const curr = input.competencies[id];
+    const curr = input.competencies[id] ?? createInitialCompetencyProfile(id);
     return {
       competencyId: id,
       initialDifficulty: base?.difficulty ?? 1,
@@ -1209,7 +1274,7 @@ export function buildCycleReport(input: {
     developmentalOpportunities: sortedByAcc.slice(-2).reverse(),
     retentionPassRate,
     competencyDeltas,
-    summaryNoteId: `Siklus ${input.cycle.cycleNumber} tuntas setelah kelima kompetensi inti terkonfirmasi melalui cek retensi.`,
+    summaryNoteId: `Siklus ${input.cycle.cycleNumber} tuntas setelah seluruh 8 klaster kompetensi terkonfirmasi melalui cek retensi.`,
   };
 }
 
@@ -1220,8 +1285,12 @@ export function checkAndCompleteCycle(input: {
   nowIso?: string;
 }): MatCycleRecord {
   if (input.cycle.cycleStatus === 'completed') return input.cycle;
-  const allConfirmed = input.cycle.targetCompetencies.every(
-    (id) => input.competencies[id].masteryStatus === 'Confirmed Mastery'
+  const targets =
+    input.cycle.targetCompetencies.length === CORE_COMPETENCIES.length
+      ? input.cycle.targetCompetencies
+      : CORE_COMPETENCIES;
+  const allConfirmed = targets.every(
+    (id) => input.competencies[id]?.masteryStatus === 'Confirmed Mastery'
   );
   if (!allConfirmed) return input.cycle;
 
@@ -1236,6 +1305,7 @@ export function checkAndCompleteCycle(input: {
 
   return {
     ...input.cycle,
+    targetCompetencies: [...CORE_COMPETENCIES],
     cycleStatus: 'completed',
     completionDate: nowIso,
     finalProfile,

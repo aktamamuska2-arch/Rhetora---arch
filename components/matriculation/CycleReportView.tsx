@@ -39,7 +39,7 @@ export function CycleReportView({
               Laporan Siklus #{cycle.cycleNumber} Tuntas
             </p>
             <h2 className="font-display text-2xl font-bold text-[var(--ink)] mt-0.5">
-              Seluruh Kompetensi Inti Terkonfirmasi
+              Seluruh 8 Klaster Kompetensi Terkonfirmasi
             </h2>
             <p className="text-sm text-[var(--ink-secondary)] mt-1">{report.summaryNoteId}</p>
           </div>

@@ -275,10 +275,10 @@ export function DashboardView() {
           </span>
           <div className="min-w-0">
             <p className="text-xs font-semibold text-[var(--accent)]">
-              Adaptive Matriculation · Baru
+              Adaptive Matriculation · 8 Klaster
             </p>
             <p className="text-sm font-bold text-[var(--ink)] truncate">
-              Latih kosakata, phrasal verbs, idiom, kolokasi &amp; inferensi tanpa terjemahan terus-menerus
+              Latih 400 latihan mikro lintas disiplin: kosakata, tata bahasa, parafrasa, kohesi, hingga inferensi
             </p>
           </div>
         </div>

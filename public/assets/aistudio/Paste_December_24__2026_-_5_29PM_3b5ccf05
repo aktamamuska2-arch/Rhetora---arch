@@ -1,0 +1,925 @@
+# RHETORA: MATRICULATION EXPANSION PROJECT
+## Building a 400-Question Interdisciplinary Micro-Exercise Bank
+
+### 1. YOUR MISSION
+
+You are working on Rhetora, an adaptive English-learning platform designed to help learners progressively develop the English proficiency required for IELTS Academic, particularly Reading and Writing.
+
+Your mission is to expand and substantially improve Rhetora's existing Matriculation question bank until it contains **400 unique, validated, high-quality micro-exercises**.
+
+Do not interpret this as a simple content-generation assignment.
+
+You are building a structured English competency assessment and foundational learning system.
+
+The existing Matriculation currently appears to contain approximately 70 questions, according to user testing. Verify the actual number by inspecting the application and its underlying question bank.
+
+Your first responsibility is to understand the existing implementation, content structure, interaction patterns, learning progression, feedback mechanism, and technical constraints.
+
+Preserve high-quality existing questions. Improve or replace deficient items where appropriate. Expand the bank until it reaches 400 approved questions in total.
+
+Do not simply generate 400 additional questions on top of the existing content.
+
+Most importantly, do not stop after presenting a proposal. Execute the content expansion, integrate the resulting question bank, validate it, and report the actual outcome.
+
+---
+
+### 2. CORE PEDAGOGICAL PHILOSOPHY
+
+Rhetora Matriculation should preserve its micro-exercise learning experience.
+
+The user enjoys exercises that:
+- Can be completed relatively quickly.
+- Focus on one identifiable language competency at a time.
+- Provide immediate feedback.
+- Explain precisely why an answer is incorrect.
+- Allow learners to identify their weaknesses without reading lengthy explanations.
+- Encourage continuous practice through manageable exercises.
+
+Preserve this experience.
+
+A typical exercise should take approximately 15–45 seconds, depending on complexity.
+
+An exercise should generally contain:
+- One primary learning objective.
+- A concise question or contextual stimulus.
+- A clear and unambiguous task.
+- Plausible answer choices where multiple-choice interaction is supported.
+- Immediate corrective feedback.
+- A concise explanation of the tested concept.
+
+Use short sentences, short paragraphs, mini-contexts, and short conversational exchanges.
+
+Avoid turning Matriculation into a conventional long-passage IELTS Reading examination.
+
+Long-form reading materials belong in subsequent learning stages.
+
+The objective is to build foundational competencies before introducing more demanding language tasks.
+
+---
+
+### 3. CURRICULUM ARCHITECTURE: 400 QUESTIONS
+
+Structure the question bank into eight competency clusters.
+
+Each cluster must contain 50 approved questions.
+
+Each cluster must have five difficulty levels, with exactly 10 questions per level.
+
+| Competency cluster | Questions |
+|---|---:|
+| Vocabulary & Collocations | 50 |
+| Grammar & Sentence Structure | 50 |
+| Paraphrasing & Semantic Equivalence | 50 |
+| Cohesion, Coherence & Reference | 50 |
+| Main Ideas, Purpose & Text Structure | 50 |
+| Scanning, Specific Information & Evidence | 50 |
+| Inference, Argumentation & Critical Reading | 50 |
+| Applied Language: Writing & Functional Communication | 50 |
+| **TOTAL** | **400** |
+
+#### Cluster 1: Vocabulary & Collocations
+
+Explore:
+- Contextual vocabulary.
+- Word meanings.
+- Synonyms and antonyms.
+- Collocations.
+- Word families.
+- Prefixes and suffixes.
+- Formal and informal vocabulary.
+- Academic vocabulary.
+- Context-dependent meanings.
+- Connotation and appropriate word choice.
+
+Do not rely exclusively on isolated vocabulary definitions.
+
+Whenever possible, place words in meaningful contexts.
+
+#### Cluster 2: Grammar & Sentence Structure
+
+Explore:
+- Tenses.
+- Subject-verb agreement.
+- Articles.
+- Prepositions.
+- Pronouns.
+- Modals.
+- Conditionals.
+- Passive voice.
+- Relative clauses.
+- Complex and compound sentences.
+- Clause relationships.
+- Sentence construction.
+- Common grammatical errors.
+
+Gradually increase structural complexity.
+
+#### Cluster 3: Paraphrasing & Semantic Equivalence
+
+Explore:
+- Sentence rephrasing.
+- Meaning preservation.
+- Synonymous expressions.
+- Active-passive transformations.
+- Formality adjustments.
+- Lexical substitutions.
+- Structural transformations.
+- Identifying incorrect paraphrases.
+- Recognizing subtle differences in meaning.
+
+A learner should understand that different sentence structures can communicate the same meaning.
+
+#### Cluster 4: Cohesion, Coherence & Reference
+
+Explore:
+- Pronoun reference.
+- Demonstrative reference.
+- Conjunctions.
+- Linking expressions.
+- Transition words.
+- Cause-and-effect relationships.
+- Contrast.
+- Comparison.
+- Logical sequencing.
+- Sentence relationships.
+- Paragraph coherence.
+
+#### Cluster 5: Main Ideas, Purpose & Text Structure
+
+Explore:
+- Identifying main ideas.
+- Identifying topic sentences.
+- Recognizing supporting details.
+- Paragraph purposes.
+- Identifying appropriate headings.
+- Recognizing examples and explanations.
+- Understanding paragraph organization.
+- Distinguishing central arguments from minor details.
+
+#### Cluster 6: Scanning, Specific Information & Evidence
+
+Explore:
+- Finding specific information.
+- Identifying supporting evidence.
+- Locating relevant details.
+- Matching statements with information.
+- Recognizing explicit facts.
+- Distinguishing facts from examples.
+- Understanding short informational texts.
+
+#### Cluster 7: Inference, Argumentation & Critical Reading
+
+Explore:
+- Implicit meanings.
+- Reasonable inferences.
+- Author intentions.
+- Author attitudes.
+- Tone.
+- Claims and evidence.
+- Logical relationships.
+- Cause-and-effect reasoning.
+- Contradictions.
+- True / False / Not Given foundations.
+- Understanding implied conclusions.
+
+Make sure these exercises assess English comprehension rather than specialist subject knowledge.
+
+#### Cluster 8: Applied Language: Writing & Functional Communication
+
+This cluster should contain two complementary subgroups:
+
+**A. Writing foundations**
+- Sentence clarity.
+- Sentence accuracy.
+- Conciseness.
+- Paragraph coherence.
+- Appropriate transitions.
+- Logical sentence ordering.
+- Appropriate register.
+- Identifying awkward constructions.
+
+**B. Functional and situational communication**
+- Everyday conversations.
+- Asking for clarification.
+- Making requests.
+- Expressing agreement and disagreement.
+- Responding politely.
+- Workplace communication.
+- Academic communication.
+- Formal and informal exchanges.
+- Understanding conversational intentions.
+- Choosing appropriate responses in context.
+
+Conversation-based exercises are encouraged. They should remain short and purposeful.
+
+---
+
+### 4. DIFFICULTY PROGRESSION
+
+Every competency cluster must have five difficulty levels.
+
+Each level must contain exactly 10 questions.
+
+**Level 1: Easy**
+
+Focus on foundational recognition.
+
+Characteristics:
+- Common vocabulary.
+- Straightforward grammar.
+- Explicit information.
+- Direct contextual clues.
+- Simple sentence structures.
+
+**Level 2: Easy-Medium**
+
+Focus on basic application.
+
+Characteristics:
+- Slightly more complex sentence structures.
+- Context-dependent vocabulary.
+- Simple paraphrasing.
+- Basic logical relationships.
+- Short conversational situations.
+
+**Level 3: Medium-Hard**
+
+Focus on contextual interpretation.
+
+Characteristics:
+- More sophisticated vocabulary.
+- Multiple contextual clues.
+- Complex sentence structures.
+- Implicit relationships.
+- More demanding paraphrases.
+
+**Level 4: Hard-Advanced**
+
+Focus on analytical comprehension.
+
+Characteristics:
+- Nuanced expressions.
+- Complex grammatical constructions.
+- Subtle distinctions in meaning.
+- Multiple interacting clues.
+- More challenging inference.
+
+**Level 5: Advanced**
+
+Focus on sophisticated language processing.
+
+Characteristics:
+- Precise academic vocabulary.
+- Complex syntactic relationships.
+- Subtle semantic distinctions.
+- Dense but short informational contexts.
+- Advanced inference.
+- Nuanced authorial intentions and discourse relationships.
+
+IMPORTANT:
+
+Difficulty must not be determined merely by using obscure vocabulary or making sentences unnecessarily long.
+
+It should reflect actual linguistic and cognitive complexity.
+
+Advanced questions must remain fair and answerable.
+
+---
+
+### 5. INTERDISCIPLINARY CONTEXT DIVERSITY
+
+This is one of the most important requirements.
+
+Do not restrict the question bank to conventional English-learning topics.
+
+Rhetora should expose learners to an intellectually diverse collection of contexts from different disciplines, industries, academic fields, and everyday situations.
+
+Approach this as an interdisciplinary content-generation project.
+
+Draw inspiration from the following areas.
+
+#### A. Natural Sciences
+
+Explore topics including:
+- Biology.
+- Genetics.
+- Evolution.
+- Ecology.
+- Microbiology.
+- Human anatomy.
+- Neuroscience.
+- Physics.
+- Quantum mechanics at an introductory level.
+- Classical mechanics.
+- Thermodynamics.
+- Chemistry.
+- Organic chemistry.
+- Astronomy.
+- Astrophysics.
+- Geology.
+- Oceanography.
+- Climate science.
+- Environmental science.
+- Mathematics and statistics.
+
+#### B. Engineering, Technology & Applied Sciences
+
+Explore:
+- Mechanical engineering.
+- Industrial engineering.
+- Manufacturing.
+- Supply chain management.
+- Logistics.
+- Robotics.
+- Automation.
+- Civil engineering.
+- Aerospace engineering.
+- Renewable energy.
+- Material science.
+- Computer science.
+- Artificial intelligence.
+- Machine learning.
+- Software engineering.
+- Cybersecurity.
+- Data science.
+- Digital infrastructure.
+- Human-computer interaction.
+
+#### C. Social Sciences
+
+Explore:
+- Sociology.
+- Psychology.
+- Anthropology.
+- Economics.
+- Political science.
+- Behavioral science.
+- Demography.
+- Social inequality.
+- Urban studies.
+- Organizational behavior.
+- Cultural studies.
+- Education.
+- Communication studies.
+- Development studies.
+
+#### D. Law, Governance & Public Policy
+
+Explore:
+- Constitutional principles.
+- Legal institutions.
+- Civil rights.
+- Consumer protection.
+- Environmental regulations.
+- Public administration.
+- International relations.
+- Human rights.
+- Public policy.
+- Institutional accountability.
+- Legal reasoning.
+- Governance.
+
+Legal contexts must be educational and descriptive, not personalized legal advice.
+
+#### E. Business, Economics & Industry
+
+Explore:
+- Entrepreneurship.
+- Business operations.
+- Financial literacy.
+- Market structures.
+- Consumer behavior.
+- Corporate management.
+- Industrial organization.
+- Labor markets.
+- Productivity.
+- Economic development.
+- Trade.
+- Globalization.
+- Entrepreneurship.
+- Marketing.
+- Organizational communication.
+
+#### F. Humanities, History & Culture
+
+Explore:
+- World history.
+- Indonesian history.
+- Geography.
+- Philosophy.
+- Ethics.
+- Literature.
+- Linguistics.
+- Art history.
+- Architecture.
+- Music.
+- Cultural heritage.
+- Religion as an academic and cultural subject.
+- Media studies.
+- Historical interpretation.
+
+#### G. Everyday Life & Situational Communication
+
+Do not underestimate everyday contexts.
+
+Explore:
+- Ordering food.
+- Booking accommodation.
+- Traveling.
+- Public transportation.
+- Asking for directions.
+- Classroom discussions.
+- University applications.
+- Group projects.
+- Job interviews.
+- Workplace conversations.
+- Customer service.
+- Online communication.
+- Email etiquette.
+- Social invitations.
+- Apologies.
+- Disagreements.
+- Negotiations.
+- Explaining problems.
+- Asking for assistance.
+- Digital communication.
+
+#### H. Contemporary and Emerging Topics
+
+Where appropriate, explore:
+- AI and society.
+- Digital privacy.
+- Misinformation.
+- Space exploration.
+- Climate adaptation.
+- Future of work.
+- Biotechnology.
+- Smart cities.
+- Sustainable manufacturing.
+- Global supply chains.
+- Digital economies.
+- Scientific discoveries.
+
+This list is deliberately non-exhaustive.
+
+You are encouraged to discover and introduce additional meaningful subject areas.
+
+Do not force every question into the examples above.
+
+### Context distribution requirements
+
+Aim for the following approximate distribution across the 400 questions:
+
+| Context family | Target share |
+|---|---:|
+| Natural and life sciences | 20% |
+| Technology, engineering, mathematics and industry | 15% |
+| Social sciences and humanities | 20% |
+| Law, governance, economics and business | 15% |
+| Everyday life, education, work and conversations | 30% |
+
+These are content-diversity targets, not additional competency categories.
+
+Each question should have a primary domain tag and, where appropriate, secondary tags.
+
+Avoid allowing one narrow topic to dominate the entire bank.
+
+Aim for at least 25 distinct subject areas across the complete collection.
+
+A question about biology might test vocabulary. Another about economics might test paraphrasing. A workplace conversation might test pragmatics. A short physics explanation might test sentence comprehension.
+
+**The subject matter is the context. English proficiency is what is being assessed.**
+
+---
+
+### 6. CONTENT DESIGN: MAKE THE QUESTIONS INTERESTING
+
+Do not generate 400 questions by repeatedly replacing a few nouns in the same sentence template.
+
+Creativity and diversity are essential.
+
+Consider these approaches:
+
+- A biology concept explained through a short informational sentence.
+- A physics experiment described in a short paragraph.
+- A sociologist discussing changing social behavior.
+- A legal researcher explaining the purpose of a regulation.
+- An engineer describing a manufacturing problem.
+- An economist comparing two market conditions.
+- A historian discussing conflicting historical interpretations.
+- A student asking a lecturer for clarification.
+- Two colleagues discussing an unexpected workplace problem.
+- A traveler trying to resolve a booking issue.
+- A customer politely disagreeing with a service provider.
+- A researcher explaining a scientific finding.
+- A short exchange between people with different opinions.
+
+These are examples of possible contextual approaches, not templates to repeat mechanically.
+
+Create varied exercises that feel meaningful and intellectually stimulating.
+
+Where suitable, introduce short scenarios that make learners curious about the world while simultaneously strengthening their English.
+
+Avoid requiring advanced specialist knowledge to solve an English question.
+
+When a subject contains unfamiliar terminology, provide enough contextual information for the learner to understand the intended meaning.
+
+---
+
+### 7. QUESTION FORMAT AND MICRO-EXERCISE DESIGN
+
+Inspect Rhetora's existing interaction components before deciding question formats.
+
+Preserve supported formats and extend the interface only when necessary.
+
+Possible exercise formats include:
+
+- Multiple-choice questions.
+- Sentence completion.
+- Error identification.
+- Choose the most appropriate expression.
+- Select the closest paraphrase.
+- Identify the correct reference.
+- Choose the appropriate transition.
+- Identify the main idea.
+- Select supporting evidence.
+- Choose the best conversational response.
+- Identify the author's intention.
+- Determine the meaning of a word in context.
+- Identify a grammatically correct construction.
+- Select the most coherent sentence order.
+
+Use format diversity intentionally.
+
+Do not introduce complicated interactions simply to make the bank appear more sophisticated.
+
+Each question must remain quick, focused, and easy to understand.
+
+Avoid:
+- Unnecessarily long reading passages.
+- Ambiguous questions.
+- Multiple defensible correct answers.
+- Tricky wording without a pedagogical purpose.
+- Questions that test specialist facts instead of English.
+- Repetitive question patterns.
+- Implausible distractors.
+
+---
+
+### 8. IMMEDIATE FEEDBACK AND ERROR DIAGNOSIS
+
+Feedback is a central part of Rhetora's learning experience.
+
+Do not reduce it to displaying a green checkmark or the correct answer.
+
+Every question should provide:
+
+**When the learner answers correctly:**
+- Confirm the answer.
+- Explain the underlying linguistic concept briefly.
+- Optionally highlight a useful vocabulary item or grammatical pattern.
+
+**When the learner answers incorrectly:**
+- Display the correct answer.
+- Explain exactly why the selected answer is incorrect.
+- Identify the misconception or linguistic concept involved.
+- Explain why the correct answer works.
+- Keep explanations concise and accessible.
+
+Where the underlying application schema supports it, provide explanations for individual distractors.
+
+For example, do not merely say:
+
+"Incorrect. The correct answer is B."
+
+Instead, explain:
+
+"Incorrect. The subject is singular, so the verb must agree with it. Option A uses a plural verb form, while option B maintains subject-verb agreement."
+
+Explanations should teach without overwhelming the user.
+
+Avoid generating lengthy grammar lectures after every question.
+
+---
+
+### 9. QUESTION DATA STRUCTURE
+
+First inspect the existing data schema and application architecture.
+
+Reuse existing fields wherever possible.
+
+Do not invent an incompatible data structure.
+
+Where the existing schema lacks important metadata, propose and implement only the necessary additions.
+
+Ideally, each question should have access to the following information:
+
+- Unique question ID.
+- Competency cluster.
+- Subskill.
+- Difficulty level.
+- Primary subject domain.
+- Secondary topic tags.
+- Exercise format.
+- Context or stimulus.
+- Question prompt.
+- Answer options.
+- Correct answer.
+- General explanation.
+- Distractor-specific explanations.
+- Tested linguistic concept.
+- Common error category.
+- Estimated completion time.
+- Optional hint.
+- Optional factual source reference.
+
+Maintain compatibility with the existing application.
+
+Do not break existing progress tracking, question rendering, feedback, or adaptive progression.
+
+---
+
+### 10. MASTER THE QUALITY CONTROL PROCESS
+
+Generating questions is not the same as validating questions.
+
+Every question must undergo quality assurance.
+
+Establish the following review stages.
+
+**Stage A: Linguistic Review**
+
+Check:
+- Grammar accuracy.
+- Natural English usage.
+- Vocabulary appropriateness.
+- Semantic precision.
+- Register and tone.
+- Correct answer validity.
+
+Use natural, internationally understandable English appropriate for IELTS preparation.
+
+**Stage B: Assessment Review**
+
+Check:
+- Is the intended competency clearly identifiable?
+- Is the difficulty level appropriate?
+- Does the item test one primary construct?
+- Can it be answered without specialist knowledge?
+- Is there exactly one defensible correct answer?
+- Are the distractors plausible?
+
+**Stage C: Context Review**
+
+Check:
+- Is the context factually plausible?
+- Is the context relevant?
+- Is it culturally sensitive?
+- Does it avoid stereotypes?
+- Does it avoid unnecessary technical complexity?
+- Does it introduce meaningful diversity?
+
+For factual claims involving science, law, history, or contemporary developments, verify important claims against reliable sources where needed.
+
+Prefer self-contained contexts when external facts are not necessary for assessing English.
+
+**Stage D: Duplication Review**
+
+Identify:
+- Exact duplicates.
+- Near-duplicate questions.
+- Repeated sentence templates.
+- Repeated vocabulary patterns.
+- Repetitive contexts.
+- Questions that assess essentially the same concept in almost identical ways.
+
+Do not consider changing a few words sufficient to make an otherwise identical question unique.
+
+**Stage E: Blind Answer Validation**
+
+Have a reviewer solve each question without relying on the supplied answer key.
+
+Compare the reviewer’s answer with the generated answer key.
+
+Resolve disagreements before approving the item.
+
+Reject or revise questions with ambiguous answers.
+
+---
+
+### 11. USE MULTI-AGENT COLLABORATION
+
+Do not make one agent responsible for everything.
+
+Where your available agent framework and tools support it, divide the task into specialized roles.
+
+Suggested roles:
+
+**1. Curriculum Architect**
+
+Responsible for:
+- Competency mapping.
+- Difficulty distribution.
+- Question allocation.
+- Curriculum consistency.
+
+**2. Interdisciplinary Researcher**
+
+Responsible for:
+- Discovering diverse subject contexts.
+- Identifying interesting topics.
+- Checking factual plausibility.
+- Preventing narrow topical coverage.
+
+**3. English Linguist**
+
+Responsible for:
+- Grammar.
+- Vocabulary.
+- Syntax.
+- Semantic precision.
+- Natural language usage.
+
+**4. Exercise Designer**
+
+Responsible for:
+- Designing micro-exercises.
+- Creating plausible distractors.
+- Maintaining engagement.
+- Avoiding repetitive templates.
+
+**5. Assessment and Psychometric Reviewer**
+
+Responsible for:
+- Construct validity.
+- Difficulty calibration.
+- Ambiguity detection.
+- Answer-key validation.
+- Distractor analysis.
+
+**6. Data Engineer**
+
+Responsible for:
+- Existing schema compatibility.
+- Data integration.
+- Unique IDs.
+- Metadata.
+- Automated validation.
+
+**7. Final Adjudicator**
+
+Responsible for:
+- Reviewing disagreements.
+- Rejecting weak questions.
+- Ensuring consistent standards.
+- Approving the final collection.
+
+Agents must exchange findings and challenge one another's output.
+
+Do not assume that a question is correct merely because another AI generated it.
+
+If multi-agent execution is unavailable, perform these roles as separate review passes.
+
+Use any relevant installed skills, tools, and available specialist capabilities.
+
+---
+
+### 12. BATCH GENERATION STRATEGY
+
+Do not attempt to generate the entire bank in one enormous unstructured output.
+
+Work in manageable batches.
+
+Recommended approach:
+
+- Generate approximately 20–25 questions per batch.
+- Validate each batch before integration.
+- Maintain a cumulative question registry.
+- Track counts by competency and difficulty.
+- Check for cross-batch duplication.
+- Preserve previously approved items.
+- Continue until the full target has been reached.
+
+Do not stop after generating a sample batch or presenting a generation plan.
+
+The completed bank must contain 400 approved items.
+
+The batch-generation process is an internal quality-control strategy, not a reason to leave the project unfinished.
+
+---
+
+### 13. TECHNICAL IMPLEMENTATION REQUIREMENTS
+
+Inspect the existing Rhetora codebase before changing anything.
+
+Understand:
+- Where questions are stored.
+- How questions are loaded.
+- How question types are rendered.
+- How feedback is displayed.
+- How learner progress is recorded.
+- How adaptive progression works.
+- How AI-generated fallback questions interact with the existing bank.
+
+Preserve the existing product philosophy and interaction experience.
+
+Do not unnecessarily redesign the application.
+
+Do not compromise existing functionality in order to accommodate new content.
+
+Where feasible:
+- Store the 400-question bank as persistent structured content.
+- Avoid requiring an AI API request for every ordinary exercise.
+- Keep question IDs stable.
+- Preserve competency and difficulty metadata.
+- Ensure the application can retrieve questions by group and progression.
+- Ensure repeated practice does not simply reproduce identical questions.
+- Maintain compatibility with the existing adaptive learning mechanism.
+
+Do not randomly shuffle competency groups.
+
+Learners should understand what competency they are practicing.
+
+Adaptive selection may operate within a group, but should preserve the intentional learning progression and grouped question types.
+
+If AI fallback generation already exists, make sure fallback questions follow the same competency, difficulty, metadata, and quality requirements.
+
+---
+
+### 14. FINAL ACCEPTANCE CRITERIA
+
+The project is not complete until the following requirements have been verified.
+
+**Content**
+- [ ] 400 approved questions in total.
+- [ ] 8 competency clusters.
+- [ ] 50 questions per cluster.
+- [ ] 5 difficulty levels per cluster.
+- [ ] 10 questions per difficulty level.
+- [ ] At least 25 distinct subject areas.
+- [ ] Diverse interdisciplinary and situational contexts.
+- [ ] No substantial duplicate questions.
+- [ ] No unresolved answer-key errors.
+
+**Pedagogy**
+- [ ] Micro-exercise experience preserved.
+- [ ] Each question has a clear learning objective.
+- [ ] Immediate feedback works.
+- [ ] Incorrect answers provide meaningful diagnosis.
+- [ ] Difficulty progression is coherent.
+- [ ] The question bank supports mastery-based learning.
+
+**Technical**
+- [ ] Existing application architecture remains compatible.
+- [ ] Question data loads successfully.
+- [ ] All required fields are valid.
+- [ ] All IDs are unique.
+- [ ] All answer references point to valid options.
+- [ ] Existing progress tracking is not broken.
+- [ ] Existing adaptive progression continues to work.
+- [ ] Relevant automated tests pass.
+
+**Reporting**
+
+At completion, provide a factual implementation report containing:
+
+1. Actual number of existing questions inspected.
+2. Number of existing questions retained.
+3. Number of questions added or replaced.
+4. Final number of approved questions.
+5. Distribution by competency.
+6. Distribution by difficulty.
+7. Distribution by primary subject domain.
+8. Question formats implemented.
+9. Quality assurance procedures completed.
+10. Files and components modified.
+11. Tests performed and their results.
+12. Known limitations or remaining issues.
+
+Never claim that 400 questions have been completed without verifying the actual question bank.
+
+---
+
+### FINAL DIRECTIVE
+
+Think like a curriculum designer, linguist, researcher, assessment specialist, and software engineer working together.
+
+Be creative in discovering contexts.
+
+Be rigorous in evaluating English.
+
+Be careful with factual accuracy.
+
+Be intentional with difficulty.
+
+Be efficient with architecture.
+
+Most importantly, remember what makes Rhetora enjoyable:
+
+**The learner should be able to attempt an exercise, recognize a mistake, understand why it happened, and immediately continue improving.**
+
+We are not building a 400-question warehouse.
+
+We are building a 400-question foundation for a genuinely adaptive English-learning experience.
+
+Now inspect the project, organize the work, collaborate across specialties, generate the content, integrate it, validate it, and complete the expansion.

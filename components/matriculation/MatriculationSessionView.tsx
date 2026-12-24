@@ -7,6 +7,7 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock,
+  Lightbulb,
   Loader2,
   Sparkles,
   TrendingUp,
@@ -51,6 +52,7 @@ export function MatriculationSessionView() {
   const [selectedAnswer, setSelectedAnswer] = useState('');
   const [feedback, setFeedback] = useState<MatriculationFeedback | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [showHint, setShowHint] = useState(false);
   const [sessionAttempts, setSessionAttempts] = useState<MatAttemptRecord[]>([]);
   const [finished, setFinished] = useState(false);
 
@@ -190,6 +192,7 @@ export function MatriculationSessionView() {
       setSnapshot({ ...snapshot, activeSession: nextSession });
       setSelectedAnswer('');
       setFeedback(null);
+      setShowHint(false);
       questionStartRef.current = Date.now();
       return;
     }
@@ -403,22 +406,56 @@ export function MatriculationSessionView() {
         transition={{ duration: 0.2 }}
         className="bg-[var(--surface)] border border-[var(--border)] rounded-3xl p-6 sm:p-8 flex flex-col gap-6"
       >
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--ink-muted)]">
-            <span>{activeSession.title}</span>
-            <span className="inline-flex items-center gap-1 capitalize">
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-[var(--ink-muted)]">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span>{activeSession.title}</span>
+              <span className="capitalize text-[var(--ink-secondary)]">
+                · {currentQuestion.primaryDomain.replace(/_/g, ' ')}
+              </span>
+            </div>
+            <span className="inline-flex items-center gap-1 whitespace-nowrap">
               <Clock className="w-3 h-3" aria-hidden="true" />
-              Tanpa hitung mundur
+              ~{currentQuestion.estimatedSeconds || 25} dtk · Tanpa hitung mundur
             </span>
           </div>
+
+          {currentQuestion.stimulus && (
+            <div className="rounded-2xl bg-[var(--surface-elevated)] border border-[var(--border)] px-4 py-3.5 text-sm sm:text-base text-[var(--ink-secondary)] leading-relaxed">
+              {currentQuestion.stimulus}
+            </div>
+          )}
+
           <h1 className="font-display text-xl sm:text-2xl font-bold text-[var(--ink)] leading-snug">
             {currentQuestion.prompt}
           </h1>
-          {currentQuestion.targetExpression && (
-            <p className="text-xs text-[var(--ink-muted)]">
-              Fokus ekspresi:{' '}
-              <strong className="text-[var(--accent)]">{currentQuestion.targetExpression}</strong>
-            </p>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {currentQuestion.targetExpression ? (
+              <p className="text-xs text-[var(--ink-muted)]">
+                Fokus ekspresi:{' '}
+                <strong className="text-[var(--accent)]">{currentQuestion.targetExpression}</strong>
+              </p>
+            ) : (
+              <span />
+            )}
+
+            {currentQuestion.hintId && !feedback && (
+              <button
+                type="button"
+                onClick={() => setShowHint((v) => !v)}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)] hover:underline"
+              >
+                <Lightbulb className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{showHint ? 'Tutup Petunjuk' : 'Lihat Petunjuk'}</span>
+              </button>
+            )}
+          </div>
+
+          {showHint && currentQuestion.hintId && !feedback && (
+            <div className="rounded-xl bg-[var(--accent-soft)] border border-[var(--border-accent)] px-3.5 py-2.5 text-xs text-[var(--ink)]">
+              <strong className="text-[var(--accent)]">Petunjuk:</strong> {currentQuestion.hintId}
+            </div>
           )}
         </div>
 

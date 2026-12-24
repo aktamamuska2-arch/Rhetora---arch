@@ -1,4 +1,4 @@
-import { DEFAULT_MATRICULATION_CONFIG, type MatriculationConfig } from './config';
+import { CORE_COMPETENCIES, DEFAULT_MATRICULATION_CONFIG, type MatriculationConfig } from './config';
 import type {
   CompetencyId,
   MatDifficultyLevel,
@@ -7,8 +7,8 @@ import type {
   QuestionLifecycleStatus,
 } from './types';
 
-const VALID_COMPETENCIES = new Set<CompetencyId>(['VOC', 'PHR', 'IDM', 'COL', 'CTX']);
-const VALID_TYPES = new Set<MatQuestionType>([
+const VALID_COMPETENCIES = new Set<CompetencyId>(CORE_COMPETENCIES);
+export const VALID_MAT_QUESTION_TYPES = new Set<MatQuestionType>([
   'contextual_vocabulary',
   'expression_recognition',
   'collocation_matching',
@@ -17,6 +17,14 @@ const VALID_TYPES = new Set<MatQuestionType>([
   'quick_response',
   'synonym_selection',
   'contextual_interpretation',
+  'error_identification',
+  'paraphrase_selection',
+  'reference_tracking',
+  'transition_choice',
+  'main_idea_heading',
+  'evidence_locating',
+  'best_response',
+  'sentence_ordering',
 ]);
 
 const STOPWORDS = new Set([
@@ -71,16 +79,17 @@ export function countPromptWords(prompt: string): number {
 
 export function computeSemanticFingerprint(input: {
   competencyId: CompetencyId;
+  stimulus?: string;
   prompt: string;
   targetExpression?: string;
   correctAnswer: string;
 }): string {
-  const source = [input.targetExpression ?? '', input.prompt].join(' ');
+  const source = [input.targetExpression ?? '', input.stimulus ?? '', input.prompt].join(' ');
   const tokens = normalizeMatText(source)
     .split(' ')
     .filter((t) => t.length >= 2 && !STOPWORDS.has(t));
   const unique = Array.from(new Set(tokens)).sort();
-  return `${input.competencyId}:${unique.slice(0, 12).join('|')}`;
+  return `${input.competencyId}:${unique.slice(0, 14).join('|')}`;
 }
 
 export function tokenJaccardSimilarity(a: string, b: string): number {
@@ -119,6 +128,19 @@ export interface MatValidationResult {
   };
 }
 
+const CONTEXTUAL_TYPES = new Set<MatQuestionType>([
+  'contextual_interpretation',
+  'meaning_in_context',
+  'paraphrase_selection',
+  'reference_tracking',
+  'transition_choice',
+  'main_idea_heading',
+  'evidence_locating',
+  'best_response',
+  'sentence_ordering',
+  'error_identification',
+]);
+
 export function validateMatQuestion(
   candidate: MatQuestionItem,
   existingPool: MatQuestionItem[] = [],
@@ -130,12 +152,14 @@ export function validateMatQuestion(
   const schemaOk =
     Boolean(candidate.questionId?.trim()) &&
     VALID_COMPETENCIES.has(candidate.competencyId) &&
-    VALID_TYPES.has(candidate.questionType) &&
+    VALID_MAT_QUESTION_TYPES.has(candidate.questionType) &&
     Array.isArray(candidate.conceptIds) &&
     candidate.conceptIds.length > 0 &&
-    Boolean(candidate.contextCategory?.trim());
+    Boolean(candidate.contextCategory?.trim()) &&
+    Boolean(candidate.primaryDomain?.trim()) &&
+    Boolean(candidate.subskill?.trim());
   if (!schemaOk) {
-    issues.push('Skema dasar soal tidak lengkap (ID, kompetensi, tipe, konsep, atau konteks).');
+    issues.push('Skema dasar soal tidak lengkap (ID, kompetensi, tipe, subskill, konsep, atau domain).');
   }
 
   // 2. Difficulty check (1..5 internal levels)
@@ -145,25 +169,30 @@ export function validateMatQuestion(
     issues.push('Tingkat kesulitan harus bilangan bulat 1–5.');
   }
 
-  // 3. Length check (short-form matriculation rule)
+  // 3. Length check (short-form micro-exercise rule)
   const wordCount = countPromptWords(candidate.prompt);
-  const isContextualFormat =
-    candidate.questionType === 'contextual_interpretation' ||
-    candidate.questionType === 'meaning_in_context';
-  const maxWords = isContextualFormat
+  const stimWordCount = candidate.stimulus ? countPromptWords(candidate.stimulus) : 0;
+  const maxWords = CONTEXTUAL_TYPES.has(candidate.questionType)
     ? config.maxPromptWordsContextual
     : config.maxPromptWordsOrdinary;
-  const lengthOk = wordCount >= 3 && wordCount <= maxWords;
+  const lengthOk =
+    wordCount >= 3 &&
+    wordCount <= maxWords &&
+    stimWordCount <= config.maxStimulusWords;
   if (wordCount < 3) {
     issues.push('Prompt terlalu pendek (minimal 3 kata).');
   } else if (wordCount > maxWords) {
     issues.push(`Prompt terlalu panjang (${wordCount} kata; maks ${maxWords} kata).`);
   }
+  if (stimWordCount > config.maxStimulusWords) {
+    issues.push(`Stimulus terlalu panjang (${stimWordCount} kata; maks ${config.maxStimulusWords} kata).`);
+  }
 
   // 4. Linguistic check (non-empty Indonesian explanation + English example)
   const explanationWords = candidate.explanationId?.trim().split(/\s+/).filter(Boolean).length ?? 0;
   const exampleWords = candidate.exampleEn?.trim().split(/\s+/).filter(Boolean).length ?? 0;
-  const linguisticOk = explanationWords >= 4 && exampleWords >= 4 && !/lorem ipsum/i.test(candidate.prompt);
+  const linguisticOk =
+    explanationWords >= 4 && exampleWords >= 4 && !/lorem ipsum/i.test(candidate.prompt);
   if (!linguisticOk) {
     issues.push('Penjelasan bahasa Indonesia dan contoh kalimat bahasa Inggris wajib memadai.');
   }
@@ -202,10 +231,11 @@ export function validateMatQuestion(
     }
   }
 
-  // 6. Basic semantic hygiene (avoid trivial giveaway or contradictory prompt)
+  // 6. Basic semantic hygiene
   let semanticOk = true;
   if (candidate.questionType === 'sentence_completion' && candidate.options?.length === 4) {
-    if (!candidate.prompt.includes('____')) {
+    const combined = `${candidate.stimulus ?? ''} ${candidate.prompt}`;
+    if (!combined.includes('____')) {
       semanticOk = false;
       issues.push('Kalimat rumpang membutuhkan penanda "____".');
     }
@@ -215,17 +245,19 @@ export function validateMatQuestion(
     issues.push('Penjelasan mengandung instruksi ambigu.');
   }
 
-  // 7. Duplicate screening (exact ID + exact fingerprint + Jaccard prompt similarity)
+  // 7. Duplicate screening (exact ID + exact fingerprint + Jaccard full text similarity)
   let isDuplicate = false;
   let duplicateOfId: string | undefined;
   const candidateFp =
     candidate.semanticFingerprint ||
     computeSemanticFingerprint({
       competencyId: candidate.competencyId,
+      stimulus: candidate.stimulus,
       prompt: candidate.prompt,
       targetExpression: candidate.targetExpression,
       correctAnswer: candidate.correctAnswer,
     });
+  const candidateBody = [candidate.stimulus ?? '', candidate.prompt].filter(Boolean).join(' ');
 
   for (const existing of existingPool) {
     if (existing.questionId === candidate.questionId) {
@@ -242,7 +274,8 @@ export function validateMatQuestion(
       break;
     }
     if (existing.competencyId === candidate.competencyId) {
-      const sim = tokenJaccardSimilarity(existing.prompt, candidate.prompt);
+      const existingBody = [existing.stimulus ?? '', existing.prompt].filter(Boolean).join(' ');
+      const sim = tokenJaccardSimilarity(existingBody, candidateBody);
       if (sim >= config.duplicateSimilarityThreshold) {
         isDuplicate = true;
         duplicateOfId = existing.questionId;
@@ -293,6 +326,7 @@ export function validateMatBatch(
         item.semanticFingerprint ||
         computeSemanticFingerprint({
           competencyId: item.competencyId,
+          stimulus: item.stimulus,
           prompt: item.prompt,
           targetExpression: item.targetExpression,
           correctAnswer: item.correctAnswer,
@@ -352,10 +386,7 @@ export function transitionQuestionLifecycle(
 }
 
 export function isQuestionEligibleForDelivery(question: MatQuestionItem): boolean {
-  return (
-    question.validationStatus === 'approved' &&
-    question.lifecycleStatus === 'available'
-  );
+  return question.validationStatus === 'approved' && question.lifecycleStatus === 'available';
 }
 
 export function sanitizeDifficulty(raw: unknown): MatDifficultyLevel {

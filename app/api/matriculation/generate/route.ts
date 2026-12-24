@@ -14,6 +14,8 @@ import {
 } from '@/lib/matriculation/validation';
 import type {
   CompetencyId,
+  ContextFamily,
+  MatErrorCategory,
   MatGenerationRecord,
   MatQuestionItem,
   MatQuestionType,
@@ -21,6 +23,14 @@ import type {
 } from '@/lib/matriculation/types';
 import type { AIProviderId } from '@/lib/rhetora/types';
 import type { PoolRoutingStrategy } from '@/lib/ai/tiers';
+
+const VALID_FAMILIES = new Set<ContextFamily>([
+  'natural_sciences',
+  'tech_engineering_math',
+  'social_humanities',
+  'law_gov_econ_biz',
+  'everyday_work_edu',
+]);
 
 const MAT_GEN_SCHEMA: Record<string, unknown> = {
   type: 'object',
@@ -31,6 +41,7 @@ const MAT_GEN_SCHEMA: Record<string, unknown> = {
         type: 'object',
         properties: {
           conceptId: { type: 'string' },
+          subskill: { type: 'string' },
           questionType: {
             type: 'string',
             enum: [
@@ -42,11 +53,34 @@ const MAT_GEN_SCHEMA: Record<string, unknown> = {
               'quick_response',
               'synonym_selection',
               'contextual_interpretation',
+              'error_identification',
+              'paraphrase_selection',
+              'reference_tracking',
+              'transition_choice',
+              'main_idea_heading',
+              'evidence_locating',
+              'best_response',
+              'sentence_ordering',
             ],
           },
           contextCategory: { type: 'string' },
+          contextFamily: {
+            type: 'string',
+            enum: [
+              'natural_sciences',
+              'tech_engineering_math',
+              'social_humanities',
+              'law_gov_econ_biz',
+              'everyday_work_edu',
+            ],
+          },
+          primaryDomain: { type: 'string' },
+          stimulus: {
+            type: 'string',
+            description: 'Optional short 1-4 sentence context or dialogue (<= 95 words).',
+          },
           targetExpression: { type: 'string' },
-          prompt: { type: 'string', description: 'Short natural English prompt (<= 15 words).' },
+          prompt: { type: 'string', description: 'Short natural English question (<= 28 words).' },
           options: {
             type: 'array',
             items: {
@@ -59,16 +93,23 @@ const MAT_GEN_SCHEMA: Record<string, unknown> = {
             },
           },
           correctAnswer: { type: 'string', description: 'Option ID A-D.' },
+          distractorNotesId: {
+            type: 'object',
+            description: 'Brief Indonesian notes explaining why each wrong option ID fails.',
+          },
           explanationId: {
             type: 'string',
             description: 'Concise Bahasa Indonesia explanation of intended meaning.',
           },
           exampleEn: { type: 'string', description: 'Fresh short English example sentence.' },
+          hintId: { type: 'string', description: 'Optional brief Indonesian clue.' },
         },
         required: [
           'conceptId',
+          'subskill',
           'questionType',
           'contextCategory',
+          'primaryDomain',
           'prompt',
           'options',
           'correctAnswer',
@@ -132,24 +173,28 @@ export async function POST(req: NextRequest) {
     const meta = COMPETENCY_META[compId];
     const diff = sanitizeDifficulty(blueprint.difficultyLevel);
     const diffMeta = DIFFICULTY_META[diff];
-    const batchSize = Math.min(12, Math.max(3, Number(blueprint.batchSize || DEFAULT_MATRICULATION_CONFIG.replenishmentBatchSize)));
+    const batchSize = Math.min(
+      12,
+      Math.max(3, Number(blueprint.batchSize || DEFAULT_MATRICULATION_CONFIG.replenishmentBatchSize))
+    );
 
     const systemInstruction = `You are Rhetora's Matriculation Question Generator (infrastructure only; Rhetora Core controls progression and mastery).
-Generate EXACTLY ${batchSize} SHORT English practice questions for competency ${compId} (${meta.nameEn}).
+Generate EXACTLY ${batchSize} SHORT interdisciplinary English micro-exercises for competency ${compId} (${meta.nameEn}).
 Mandatory rules:
-1. One primary concept per question, short clear English prompt (ideally <= ${blueprint.maxPromptWords || 15} words, NO long paragraphs).
-2. Provide exactly 4 plausible distinct options (A, B, C, D) with ONE unambiguous correct answer.
-3. Write explanationId in concise, natural Bahasa Indonesia (explain why it means that without lecturing).
-4. Write exampleEn as a fresh, short English example sentence.
-5. Do NOT repeat concepts or phrasing listed in excluded references.
-6. Return ONLY valid JSON matching the requested schema.`;
+1. Keep every item solvable in 15-45 seconds: optional stimulus <= 95 words, clear English prompt <= ${blueprint.maxPromptWords || 28} words.
+2. Cover diverse domains (natural sciences, tech/math, humanities, economics/law, everyday work/campus).
+3. Provide exactly 4 plausible distinct options (A, B, C, D) with ONE unambiguous correct answer.
+4. Write explanationId and distractorNotesId (for all 3 wrong options) in concise, natural Bahasa Indonesia.
+5. Write exampleEn as a fresh, short English example sentence.
+6. Do NOT repeat concepts or phrasing listed in excluded references.
+7. Return ONLY valid JSON matching the requested schema.`;
 
     const prompt = `Question Generation Blueprint:
 - Competency: ${compId} — ${meta.nameEn} (${meta.objectiveId})
 - Internal Difficulty: ${diff}/5 (${diffMeta.name}: ${diffMeta.descriptionId})
 - Target Concepts: ${(blueprint.conceptIds ?? []).join(', ')}
 - Allowed Question Types: ${(blueprint.questionTypes ?? ['contextual_vocabulary']).join(', ')}
-- Context Categories: ${(blueprint.contextCategories ?? ['work', 'daily', 'education']).join(', ')}
+- Context Categories: ${(blueprint.contextCategories ?? ['work', 'science', 'social', 'law', 'education']).join(', ')}
 - Excluded question count: ${blueprint.excludedQuestionIds?.length ?? 0}
 - Reason: ${blueprint.reason || 'Dynamic low-watermark replenishment'}
 ${body.minimizedLearnerSummary ? `- Anonymized learner focus: ${body.minimizedLearnerSummary.slice(0, 240)}` : ''}`;
@@ -198,24 +243,47 @@ ${body.minimizedLearnerSummary ? `- Anonymized learner focus: ${body.minimizedLe
           })
         : [];
       const promptText = String(raw.prompt ?? '').trim();
+      const stimulusText = raw.stimulus ? String(raw.stimulus).trim() : undefined;
       const targetExpr = raw.targetExpression ? String(raw.targetExpression).trim() : undefined;
       const correctAns = String(raw.correctAnswer ?? 'A').trim().toUpperCase();
+      const rawFamily = String(raw.contextFamily ?? '') as ContextFamily;
+      const contextFamily: ContextFamily = VALID_FAMILIES.has(rawFamily)
+        ? rawFamily
+        : 'everyday_work_edu';
+      const conceptId = String(
+        raw.conceptId || blueprint.conceptIds[0] || `${compId.toLowerCase()}.gen`
+      ).trim();
 
       return {
         questionId: `mat-ai-${compId.toLowerCase()}-${stamp}-${idx + 1}`,
-        conceptIds: [String(raw.conceptId || blueprint.conceptIds[0] || `${compId.toLowerCase()}.gen`)],
+        conceptIds: [conceptId],
         competencyId: compId,
+        subskill: String(raw.subskill || 'contextual_practice').trim(),
         difficultyLevel: diff,
-        questionType: String(raw.questionType || blueprint.questionTypes[0] || 'contextual_vocabulary') as MatQuestionType,
+        questionType: String(
+          raw.questionType || blueprint.questionTypes[0] || 'contextual_vocabulary'
+        ) as MatQuestionType,
         contextCategory: String(raw.contextCategory || 'daily').trim(),
+        contextFamily,
+        primaryDomain: String(raw.primaryDomain || 'campus_education').trim(),
+        stimulus: stimulusText,
         prompt: promptText,
         targetExpression: targetExpr,
         options,
         correctAnswer: correctAns,
+        distractorNotesId:
+          raw.distractorNotesId && typeof raw.distractorNotesId === 'object'
+            ? (raw.distractorNotesId as Record<string, string>)
+            : undefined,
         explanationId: String(raw.explanationId ?? '').trim(),
         exampleEn: String(raw.exampleEn ?? '').trim(),
+        testedConcept: conceptId,
+        commonErrorCategory: 'context_missed' as MatErrorCategory,
+        estimatedSeconds: diff <= 2 ? 20 : diff === 3 ? 28 : diff === 4 ? 35 : 42,
+        hintId: raw.hintId ? String(raw.hintId).trim() : undefined,
         semanticFingerprint: computeSemanticFingerprint({
           competencyId: compId,
+          stimulus: stimulusText,
           prompt: promptText,
           targetExpression: targetExpr,
           correctAnswer: correctAns,
@@ -234,13 +302,19 @@ ${body.minimizedLearnerSummary ? `- Anonymized learner focus: ${body.minimizedLe
         questionId: `ext-fp-${i}`,
         conceptIds: ['existing'],
         competencyId: compId,
+        subskill: 'existing',
         difficultyLevel: diff,
         questionType: 'contextual_vocabulary',
         contextCategory: 'existing',
+        contextFamily: 'everyday_work_edu',
+        primaryDomain: 'existing',
         prompt: '',
         correctAnswer: 'A',
         explanationId: '',
         exampleEn: '',
+        testedConcept: 'existing',
+        commonErrorCategory: 'context_missed',
+        estimatedSeconds: 20,
         semanticFingerprint: fp,
         sourceType: 'curated_seed',
         lifecycleStatus: 'available',
@@ -269,6 +343,7 @@ ${body.minimizedLearnerSummary ? `- Anonymized learner focus: ${body.minimizedLe
           prompt: JSON.stringify(
             approved.map((q) => ({
               questionId: q.questionId,
+              stimulus: q.stimulus,
               prompt: q.prompt,
               options: q.options,
               correctAnswer: q.correctAnswer,

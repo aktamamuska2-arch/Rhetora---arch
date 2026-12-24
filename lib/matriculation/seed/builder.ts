@@ -1,7 +1,9 @@
 import { computeSemanticFingerprint } from '../validation';
 import type {
   CompetencyId,
+  ContextFamily,
   MatDifficultyLevel,
+  MatErrorCategory,
   MatQuestionItem,
   MatQuestionType,
 } from '../types';
@@ -9,9 +11,14 @@ import type {
 export interface SeedDraft {
   id: string;
   concept: string;
+  subskill: string;
   diff: MatDifficultyLevel;
   type: MatQuestionType;
   ctx: string;
+  family: ContextFamily;
+  domain: string;
+  tags?: string[];
+  stimulus?: string;
   expr?: string;
   prompt: string;
   opts?: [string, string, string, string];
@@ -20,10 +27,13 @@ export interface SeedDraft {
   notes?: Partial<Record<'A' | 'B' | 'C' | 'D', string>>;
   exp: string;
   ex: string;
+  errCat: MatErrorCategory;
+  sec?: number;
+  hint?: string;
+  ref?: string;
 }
 
 const SEED_DATE = '2026-01-01T00:00:00.000Z';
-
 const LETTERS = ['A', 'B', 'C', 'D'] as const;
 
 function hashOffset(id: string): number {
@@ -62,13 +72,21 @@ export function buildSeedQuestions(comp: CompetencyId, drafts: SeedDraft[]): Mat
       options = d.opts.map((text, idx) => ({ id: LETTERS[idx], text }));
     }
 
+    const estimatedSeconds =
+      d.sec ?? (d.diff <= 2 ? 20 : d.diff === 3 ? 28 : d.diff === 4 ? 35 : 42);
+
     return {
       questionId: d.id,
       conceptIds: [d.concept],
       competencyId: comp,
+      subskill: d.subskill,
       difficultyLevel: d.diff,
       questionType: d.type,
       contextCategory: d.ctx,
+      contextFamily: d.family,
+      primaryDomain: d.domain,
+      secondaryTags: d.tags,
+      stimulus: d.stimulus,
       prompt: d.prompt,
       targetExpression: d.expr,
       options,
@@ -77,8 +95,14 @@ export function buildSeedQuestions(comp: CompetencyId, drafts: SeedDraft[]): Mat
       distractorNotesId,
       explanationId: d.exp,
       exampleEn: d.ex,
+      testedConcept: d.concept,
+      commonErrorCategory: d.errCat,
+      estimatedSeconds,
+      hintId: d.hint,
+      factualReference: d.ref,
       semanticFingerprint: computeSemanticFingerprint({
         competencyId: comp,
+        stimulus: d.stimulus,
         prompt: d.prompt,
         targetExpression: d.expr,
         correctAnswer,

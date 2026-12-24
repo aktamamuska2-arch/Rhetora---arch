@@ -299,8 +299,9 @@ export function MatriculationDashboard() {
               Build your fluency, one concept at a time.
             </h1>
             <p className="mt-2.5 text-sm sm:text-base text-white/90 max-w-xl leading-relaxed">
-              Latih kosakata, verba frasal, idiom, kolokasi, dan inferensi konteks dalam sesi
-              singkat agar kamu memahami bahasa Inggris langsung tanpa menerjemahkan per kata.
+              Latih 8 klaster fondasi bahasa Inggris—dari kosakata, tata bahasa, parafrasa, kohesi,
+              gagasan utama, pemindaian bukti, inferensi, hingga komunikasi terapan—dalam sesi
+              mikro lintas disiplin ilmu.
             </p>
           </div>
 
@@ -319,7 +320,7 @@ export function MatriculationDashboard() {
                 onClick={() => void launchSession('diagnostic')}
                 className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#111118] hover:bg-[#1B1B26] text-white text-sm font-bold shadow-lg shadow-black/25"
               >
-                <span>Mulai Diagnostik Awal (20 Soal)</span>
+                <span>Mulai Diagnostik Awal ({DEFAULT_MATRICULATION_CONFIG.diagnosticTargetSize} Soal)</span>
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </button>
             ) : (
@@ -343,10 +344,10 @@ export function MatriculationDashboard() {
           <div>
             <p className="font-display text-base font-bold text-[var(--ink)]">Status Siklus</p>
             <p className="font-mono-num text-4xl font-bold text-[var(--ink)] mt-2 leading-none">
-              {confirmedCount}/5
+              {confirmedCount}/{CORE_COMPETENCIES.length}
             </p>
             <p className="text-xs text-[var(--ink-muted)] mt-1.5">
-              kompetensi terkonfirmasi mastery
+              klaster kompetensi terkonfirmasi mastery
             </p>
           </div>
 
@@ -377,15 +378,15 @@ export function MatriculationDashboard() {
         />
       )}
 
-      {/* 5 Independent Competency Cards */}
+      {/* 8 Independent Competency Clusters */}
       <section className="flex flex-col gap-3">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
           <div>
             <h2 className="font-display text-xl font-bold text-[var(--ink)]">
-              5 Kompetensi Inti Independen
+              8 Klaster Kompetensi Inti
             </h2>
             <p className="text-xs sm:text-sm text-[var(--ink-secondary)]">
-              Setiap kompetensi punya level kesulitan, penguasaan, dan kecepatan pemrosesan sendiri.
+              Setiap klaster punya level kesulitan, penguasaan, dan kecepatan pemrosesan independen.
             </p>
           </div>
           <span className="text-xs font-mono-num text-[var(--ink-muted)]">
@@ -393,7 +394,7 @@ export function MatriculationDashboard() {
           </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
           {CORE_COMPETENCIES.map((compId) => {
             const meta = COMPETENCY_META[compId];
             const profile = snapshot.competencies[compId];
@@ -413,21 +414,21 @@ export function MatriculationDashboard() {
                 }`}
               >
                 <div className="flex flex-col gap-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <span className="font-mono-num text-[11px] font-bold text-[var(--accent)]">
-                        {meta.sectionLabel} · {compId}
+                  <div className="flex flex-col gap-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono-num text-[11px] font-bold text-[var(--accent)] whitespace-nowrap">
+                        {meta.sectionLabel}
                       </span>
-                      <h3 className="font-display text-lg font-bold text-[var(--ink)] mt-0.5">
-                        {meta.nameId}
-                      </h3>
-                      <p className="text-xs text-[var(--ink-muted)]">{meta.nameEn}</p>
+                      <span
+                        className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border whitespace-nowrap shrink-0 ${STATUS_STYLE[profile.masteryStatus]}`}
+                      >
+                        {profile.masteryStatus}
+                      </span>
                     </div>
-                    <span
-                      className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border whitespace-nowrap ${STATUS_STYLE[profile.masteryStatus]}`}
-                    >
-                      {profile.masteryStatus}
-                    </span>
+                    <h3 className="font-display text-base font-bold text-[var(--ink)] leading-snug">
+                      {meta.nameId}
+                    </h3>
+                    <p className="text-xs text-[var(--ink-muted)] truncate">{meta.nameEn}</p>
                   </div>
 
                   <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
@@ -494,8 +495,8 @@ export function MatriculationDashboard() {
 
                 {/* Action Button */}
                 <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--border)]">
-                  <span className="text-[11px] font-mono-num text-[var(--ink-muted)]">
-                    {unusedAtLvl.length} sisa Lv.{profile.currentDifficulty}
+                  <span className="text-[11px] font-mono-num text-[var(--ink-muted)] whitespace-nowrap">
+                    {unusedAtLvl.length} Lv.{profile.currentDifficulty} · {unused.length} siap
                   </span>
                   {hasProbe ? (
                     <button

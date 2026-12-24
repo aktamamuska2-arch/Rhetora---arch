@@ -1,4 +1,21 @@
-export type CompetencyId = 'VOC' | 'PHR' | 'IDM' | 'COL' | 'CTX';
+export type CompetencyId =
+  | 'VOC_COL'
+  | 'GRAMMAR'
+  | 'PARAPHRASE'
+  | 'COHESION'
+  | 'MAIN_IDEA'
+  | 'SCAN_EVIDENCE'
+  | 'INFERENCE_CRIT'
+  | 'APPLIED_COMM';
+
+export type LegacyCompetencyId = 'VOC' | 'PHR' | 'IDM' | 'COL' | 'CTX';
+
+export type ContextFamily =
+  | 'natural_sciences'
+  | 'tech_engineering_math'
+  | 'social_humanities'
+  | 'law_gov_econ_biz'
+  | 'everyday_work_edu';
 
 export type MatDifficultyLevel = 1 | 2 | 3 | 4 | 5;
 
@@ -10,7 +27,15 @@ export type MatQuestionType =
   | 'meaning_in_context'
   | 'quick_response'
   | 'synonym_selection'
-  | 'contextual_interpretation';
+  | 'contextual_interpretation'
+  | 'error_identification'
+  | 'paraphrase_selection'
+  | 'reference_tracking'
+  | 'transition_choice'
+  | 'main_idea_heading'
+  | 'evidence_locating'
+  | 'best_response'
+  | 'sentence_ordering';
 
 export type QuestionLifecycleStatus =
   | 'generated'
@@ -42,7 +67,12 @@ export type MatErrorCategory =
   | 'context_missed'
   | 'spelling_or_form'
   | 'distractor_trap'
-  | 'incomplete_answer';
+  | 'incomplete_answer'
+  | 'grammar_agreement'
+  | 'reference_ambiguity'
+  | 'cohesion_mismatch'
+  | 'overgeneralization'
+  | 'register_mismatch';
 
 export interface CompetencyMeta {
   id: CompetencyId;
@@ -50,6 +80,7 @@ export interface CompetencyMeta {
   nameEn: string;
   nameId: string;
   objectiveId: string;
+  targetCount: number;
 }
 
 export interface MatQuestionOption {
@@ -61,10 +92,16 @@ export interface MatQuestionItem {
   questionId: string;
   conceptIds: string[];
   competencyId: CompetencyId;
+  subskill: string;
   difficultyLevel: MatDifficultyLevel;
   questionType: MatQuestionType;
   contextCategory: string;
-  /** Short English prompt (ideally <= 15 words for ordinary items). */
+  contextFamily: ContextFamily;
+  primaryDomain: string;
+  secondaryTags?: string[];
+  /** Optional short stimulus (1–4 sentences or brief dialogue) rendered above the prompt. */
+  stimulus?: string;
+  /** Short English question prompt. */
   prompt: string;
   /** Optional target phrase/expression highlighted for clarity. */
   targetExpression?: string;
@@ -80,6 +117,11 @@ export interface MatQuestionItem {
   explanationId: string;
   /** Fresh short English example sentence reinforcing direct comprehension. */
   exampleEn: string;
+  testedConcept: string;
+  commonErrorCategory: MatErrorCategory;
+  estimatedSeconds: number;
+  hintId?: string;
+  factualReference?: string;
   /** Precomputed normalized token fingerprint for duplicate screening. */
   semanticFingerprint: string;
   sourceType: 'curated_seed' | 'ai_generated';

@@ -1,48 +1,140 @@
 import type {
   CompetencyId,
   CompetencyMeta,
+  ContextFamily,
+  LegacyCompetencyId,
   MatDifficultyLevel,
   MatErrorCategory,
   MatQuestionType,
 } from './types';
 
-export const CORE_COMPETENCIES: CompetencyId[] = ['VOC', 'PHR', 'IDM', 'COL', 'CTX'];
+export const CORE_COMPETENCIES: CompetencyId[] = [
+  'VOC_COL',
+  'GRAMMAR',
+  'PARAPHRASE',
+  'COHESION',
+  'MAIN_IDEA',
+  'SCAN_EVIDENCE',
+  'INFERENCE_CRIT',
+  'APPLIED_COMM',
+];
+
+export const LEGACY_TO_NEW_COMPETENCY: Record<LegacyCompetencyId, CompetencyId> = {
+  VOC: 'VOC_COL',
+  COL: 'VOC_COL',
+  PHR: 'APPLIED_COMM',
+  IDM: 'PARAPHRASE',
+  CTX: 'INFERENCE_CRIT',
+};
 
 export const COMPETENCY_META: Record<CompetencyId, CompetencyMeta> = {
-  VOC: {
-    id: 'VOC',
-    sectionLabel: 'Section A',
-    nameEn: 'Core Vocabulary',
-    nameId: 'Kosakata Inti',
-    objectiveId: 'Memahami makna, sinonim, nuansa, dan penggunaan kosakata dalam konteks nyata.',
+  VOC_COL: {
+    id: 'VOC_COL',
+    sectionLabel: 'Cluster 1',
+    nameEn: 'Vocabulary & Collocations',
+    nameId: 'Kosakata & Kolokasi',
+    objectiveId:
+      'Menguasai kosakata kontekstual, sinonim, kolokasi alami, word family, afiks, serta nuansa makna dan register.',
+    targetCount: 50,
   },
-  PHR: {
-    id: 'PHR',
-    sectionLabel: 'Section B',
-    nameEn: 'Phrasal Verbs',
-    nameId: 'Verba Frasal',
-    objectiveId: 'Memahami makna non-harfiah verba frasal lintas konteks kalimat.',
+  GRAMMAR: {
+    id: 'GRAMMAR',
+    sectionLabel: 'Cluster 2',
+    nameEn: 'Grammar & Sentence Structure',
+    nameId: 'Tata Bahasa & Struktur Kalimat',
+    objectiveId:
+      'Menguasai kesesuaian subjek-verba, tenses, klausa kompleks, pasif, kondisional, dan ketepatan konstruksi kalimat.',
+    targetCount: 50,
   },
-  IDM: {
-    id: 'IDM',
-    sectionLabel: 'Section C',
-    nameEn: 'Idioms & Expressions',
-    nameId: 'Idiom & Ekspresi',
-    objectiveId: 'Menangkap makna ekspresi tetap dan ungkapan idiomatik secara langsung.',
+  PARAPHRASE: {
+    id: 'PARAPHRASE',
+    sectionLabel: 'Cluster 3',
+    nameEn: 'Paraphrasing & Semantic Equivalence',
+    nameId: 'Parafrasa & Kesetaraan Makna',
+    objectiveId:
+      'Mengenali kesetaraan makna lintas struktur aktif-pasif, pergeseran register, substitusi leksikal, dan parafrasa yang keliru.',
+    targetCount: 50,
   },
-  COL: {
-    id: 'COL',
-    sectionLabel: 'Section D',
-    nameEn: 'Collocations',
-    nameId: 'Kolokasi Alami',
-    objectiveId: 'Mengenali pasangan kata bahasa Inggris yang natural dan akurat.',
+  COHESION: {
+    id: 'COHESION',
+    sectionLabel: 'Cluster 4',
+    nameEn: 'Cohesion, Coherence & Reference',
+    nameId: 'Kohesi, Koherensi & Rujukan',
+    objectiveId:
+      'Melacak rujukan pronomina/demonstrativa, kata transisi, hubungan sebab-akibat, kontras, dan alur logis antarkalimat.',
+    targetCount: 50,
   },
-  CTX: {
-    id: 'CTX',
-    sectionLabel: 'Section E',
-    nameEn: 'Contextual Inference',
-    nameId: 'Inferensi Konteks',
-    objectiveId: 'Menyimpulkan maksud implisit kata atau frasa langsung dari petunjuk kalimat.',
+  MAIN_IDEA: {
+    id: 'MAIN_IDEA',
+    sectionLabel: 'Cluster 5',
+    nameEn: 'Main Ideas, Purpose & Text Structure',
+    nameId: 'Gagasan Utama & Struktur Teks',
+    objectiveId:
+      'Menentukan kalimat topik, gagasan utama, fungsi paragraf, judul tepat, serta membedakan klaim inti dari detail minor.',
+    targetCount: 50,
+  },
+  SCAN_EVIDENCE: {
+    id: 'SCAN_EVIDENCE',
+    sectionLabel: 'Cluster 6',
+    nameEn: 'Scanning, Specific Information & Evidence',
+    nameId: 'Pemindaian, Info Spesifik & Bukti',
+    objectiveId:
+      'Menemukan detail eksplisit, mencocokkan pernyataan dengan fakta teks pendek, serta memilih kalimat bukti pendukung.',
+    targetCount: 50,
+  },
+  INFERENCE_CRIT: {
+    id: 'INFERENCE_CRIT',
+    sectionLabel: 'Cluster 7',
+    nameEn: 'Inference, Argumentation & Critical Reading',
+    nameId: 'Inferensi, Argumen & Membaca Kritis',
+    objectiveId:
+      'Menangkap makna tersirat, nada penulis, hubungan klaim-bukti, kontradiksi, dan fondasi True / False / Not Given.',
+    targetCount: 50,
+  },
+  APPLIED_COMM: {
+    id: 'APPLIED_COMM',
+    sectionLabel: 'Cluster 8',
+    nameEn: 'Applied Language: Writing & Functional Communication',
+    nameId: 'Bahasa Terapan: Menulis & Komunikasi',
+    objectiveId:
+      'Meningkatkan kejelasan dan keringkasan tulisan sekaligus memilih respons fungsional yang tepat dalam percakapan kerja maupun akademik.',
+    targetCount: 50,
+  },
+};
+
+export const CONTEXT_FAMILY_META: Record<
+  ContextFamily,
+  { id: ContextFamily; labelId: string; targetShare: number; targetCount: number }
+> = {
+  natural_sciences: {
+    id: 'natural_sciences',
+    labelId: 'Ilmu Alam & Hayati',
+    targetShare: 0.2,
+    targetCount: 80,
+  },
+  tech_engineering_math: {
+    id: 'tech_engineering_math',
+    labelId: 'Teknologi, Teknik & Matematika',
+    targetShare: 0.15,
+    targetCount: 60,
+  },
+  social_humanities: {
+    id: 'social_humanities',
+    labelId: 'Ilmu Sosial & Humaniora',
+    targetShare: 0.2,
+    targetCount: 80,
+  },
+  law_gov_econ_biz: {
+    id: 'law_gov_econ_biz',
+    labelId: 'Hukum, Kebijakan, Ekonomi & Bisnis',
+    targetShare: 0.15,
+    targetCount: 60,
+  },
+  everyday_work_edu: {
+    id: 'everyday_work_edu',
+    labelId: 'Kehidupan Sehari-hari, Pendidikan & Kerja',
+    targetShare: 0.3,
+    targetCount: 120,
   },
 };
 
@@ -53,27 +145,27 @@ export const DIFFICULTY_META: Record<
   1: {
     level: 1,
     name: 'Mudah',
-    descriptionId: 'Kosakata umum dan makna langsung dalam kalimat sederhana.',
+    descriptionId: 'Pengenalan dasar: kosakata umum, struktur lugas, dan fakta eksplisit.',
   },
   2: {
     level: 2,
     name: 'Mudah-Menengah',
-    descriptionId: 'Ekspresi umum dan pemahaman konteks dasar sehari-hari.',
+    descriptionId: 'Aplikasi dasar: konteks kalimat, parafrasa sederhana, dan dialog singkat.',
   },
   3: {
     level: 3,
     name: 'Menengah-Sulit',
-    descriptionId: 'Nuansa makna, kolokasi alami, dan konteks akademik ringan.',
+    descriptionId: 'Interpretasi kontekstual: klausa kompleks, nuansa, dan hubungan implisit.',
   },
   4: {
     level: 4,
     name: 'Sulit-Lanjut',
-    descriptionId: 'Idiom, makna implisit, serta kosakata abstrak.',
+    descriptionId: 'Pemahaman analitis: perbedaan makna halus dan banyak petunjuk saling terkait.',
   },
   5: {
     level: 5,
     name: 'Lanjut',
-    descriptionId: 'Ekspresi kompleks, penggunaan presisi, dan inferensi tajam.',
+    descriptionId: 'Pemrosesan canggih: presisi akademik, sintaksis kompleks, dan inferensi tajam.',
   },
 };
 
@@ -89,24 +181,42 @@ export const QUESTION_TYPE_LABELS: Record<MatQuestionType, { labelEn: string; la
     labelEn: 'Contextual Interpretation',
     labelId: 'Interpretasi Konteks',
   },
+  error_identification: { labelEn: 'Error Identification', labelId: 'Identifikasi Kesalahan' },
+  paraphrase_selection: { labelEn: 'Paraphrase Selection', labelId: 'Pilihan Parafrasa' },
+  reference_tracking: { labelEn: 'Reference Tracking', labelId: 'Pelacakan Rujukan' },
+  transition_choice: { labelEn: 'Transition Choice', labelId: 'Pilihan Transisi Logis' },
+  main_idea_heading: { labelEn: 'Main Idea & Heading', labelId: 'Gagasan Utama & Judul' },
+  evidence_locating: { labelEn: 'Evidence & Detail', labelId: 'Bukti & Detail Teks' },
+  best_response: { labelEn: 'Best Functional Response', labelId: 'Respons Situasional Terbaik' },
+  sentence_ordering: { labelEn: 'Sentence Ordering & Revision', labelId: 'Urutan & Revisi Kalimat' },
 };
 
 export const ERROR_GUIDANCE_ID: Record<MatErrorCategory, string> = {
   literal_misinterpretation:
-    'Hati-hati: ekspresi ini bersifat idiomatis, jangan menerjemahkan kata per kata secara harfiah.',
+    'Hati-hati: ekspresi ini bersifat idiomatis/kontekstual, jangan menerjemahkan kata per kata secara harfiah.',
   collocation_mismatch:
-    'Pasangan kata tersebut kurang alami dalam bahasa Inggris. Perhatikan kombinasi kata yang lazim dipakai penutur asli.',
+    'Pasangan kata tersebut kurang alami dalam bahasa Inggris. Perhatikan kombinasi kata yang lazim dipakai.',
   nuance_confusion:
-    'Maknanya hampir dekat, tetapi nuansa formalitas atau intensitasnya berbeda di konteks ini.',
+    'Maknanya hampir dekat, tetapi nuansa formalitas, kepastian, atau intensitasnya berbeda di konteks ini.',
   false_synonym:
-    'Kata ini sering dikira sinonim langsung, padahal artinya tidak cocok pada konteks kalimat ini.',
+    'Kata ini sering dikira sinonim langsung, padahal maknanya meleset dari struktur atau konteks kalimat.',
   context_missed:
-    'Perhatikan petunjuk sebab-akibat atau kontras di dalam kalimat sebelum memilih arti.',
+    'Perhatikan petunjuk sebab-akibat, kontras, atau batasan di dalam stimulus sebelum memilih jawaban.',
   spelling_or_form:
-    'Cek kembali ejaan atau bentuk kata yang paling tepat untuk mengisi celah kalimat.',
+    'Cek kembali ejaan, kelas kata, atau bentuk kata yang paling tepat untuk mengisi celah kalimat.',
   distractor_trap:
-    'Opsi ini sengaja dibuat mirip secara permukaan; fokus pada fungsi utama ekspresi dalam kalimat.',
-  incomplete_answer: 'Isi jawaban singkat terlebih dahulu sebelum mengirim.',
+    'Opsi ini sengaja dibuat mirip di permukaan (surface match); uji makna kalimat secara utuh.',
+  incomplete_answer: 'Isi atau pilih jawaban terlebih dahulu sebelum mengirim.',
+  grammar_agreement:
+    'Periksa kesesuaian subjek-verba, tenses, klausa, atau bentuk pasif pada struktur kalimat.',
+  reference_ambiguity:
+    'Telusuri kembali kata benda atau gagasan sebelumnya yang benar-benar dirujuk oleh pronomina/demonstrativa tersebut.',
+  cohesion_mismatch:
+    'Pilih kata hubung atau transisi yang benar-benar mencerminkan hubungan logis (kontras, sebab-akibat, atau tambahan).',
+  overgeneralization:
+    'Hati-hati terhadap klaim yang terlalu mutlak ("always", "all", "never") padahal teks hanya menyebut sebagian atau kecenderungan.',
+  register_mismatch:
+    'Perhatikan tingkat kesopanan, formalitas, dan tujuan komunikasi antara pembicara atau pembaca.',
 };
 
 export interface MatriculationConfig {
@@ -124,6 +234,7 @@ export interface MatriculationConfig {
   replenishmentBatchSize: number;
   maxPromptWordsOrdinary: number;
   maxPromptWordsContextual: number;
+  maxStimulusWords: number;
   duplicateSimilarityThreshold: number;
   defaultSessionSize: number;
   diagnosticTargetSize: number;
@@ -144,15 +255,15 @@ export const DEFAULT_MATRICULATION_CONFIG: MatriculationConfig = {
   provisionalMinContexts: 2,
   retentionQuestionCount: 5,
   retentionAccuracyThreshold: 80,
-  // 24 hours delayed retention check (tests can inject custom `nowMs`).
   retentionDelayMs: 24 * 60 * 60 * 1000,
   lowWatermarkThreshold: 5,
   replenishmentBatchSize: 10,
-  maxPromptWordsOrdinary: 18,
-  maxPromptWordsContextual: 26,
+  maxPromptWordsOrdinary: 28,
+  maxPromptWordsContextual: 38,
+  maxStimulusWords: 95,
   duplicateSimilarityThreshold: 0.78,
-  defaultSessionSize: 10,
-  diagnosticTargetSize: 20,
+  defaultSessionSize: 12,
+  diagnosticTargetSize: 24,
   allocationRatios: {
     targeted: 0.6,
     progression: 0.25,
@@ -160,10 +271,10 @@ export const DEFAULT_MATRICULATION_CONFIG: MatriculationConfig = {
   },
 };
 
-export const INITIAL_DIFFICULTY_DISTRIBUTION: Record<MatDifficultyLevel, number> = {
-  1: 15,
-  2: 20,
-  3: 25,
-  4: 20,
-  5: 20,
+export const TARGET_DIFFICULTY_DISTRIBUTION_PER_CLUSTER: Record<MatDifficultyLevel, number> = {
+  1: 10,
+  2: 10,
+  3: 10,
+  4: 10,
+  5: 10,
 };

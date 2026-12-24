@@ -1,8 +1,10 @@
 import {
   buildLongitudinalMemory,
+  CORE_COMPETENCIES,
   createAllInitialCompetencies,
   createInitialCycle,
   MATRICULATION_SEED_QUESTIONS,
+  normalizeCompetencyId,
 } from './index';
 import type {
   CompetencyId,
@@ -18,6 +20,8 @@ import type {
 
 const DB_NAME = 'rhetora_db';
 const DB_VERSION = 5;
+const MAT_BANK_SCHEMA_KEY = 'mat_bank_schema_version';
+const MAT_BANK_SCHEMA_VALUE = 'v2-400-8clusters';
 
 function openMatDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -103,6 +107,50 @@ function putMany<T>(db: IDBDatabase, store: string, values: T[]): Promise<void> 
   });
 }
 
+function clearStore(db: IDBDatabase, store: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(store, 'readwrite');
+    tx.objectStore(store).clear();
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+export function migrateLegacyQuestions(
+  stored: MatQuestionItem[],
+  seeds: MatQuestionItem[] = MATRICULATION_SEED_QUESTIONS
+): MatQuestionItem[] {
+  const seedMap = new Map(seeds.map((s) => [s.questionId, s]));
+  const deliveredSeedIds = new Set(
+    stored
+      .filter((q) => q.sourceType === 'curated_seed' && q.lifecycleStatus === 'delivered')
+      .map((q) => q.questionId)
+  );
+
+  // Use updated curated seeds (preserving delivered status on retained IDs)
+  const mergedSeeds = seeds.map((s) =>
+    deliveredSeedIds.has(s.questionId)
+      ? { ...s, lifecycleStatus: 'delivered' as const }
+      : s
+  );
+
+  // Preserve any user AI-generated questions and remap legacy competency IDs cleanly
+  const aiItems = stored
+    .filter((q) => q.sourceType === 'ai_generated' && !seedMap.has(q.questionId))
+    .map((q) => ({
+      ...q,
+      competencyId: normalizeCompetencyId(q.competencyId),
+      subskill: q.subskill || 'general',
+      contextFamily: q.contextFamily || 'everyday_work_edu',
+      primaryDomain: q.primaryDomain || q.contextCategory || 'general',
+      testedConcept: q.testedConcept || q.conceptIds[0] || 'general',
+      commonErrorCategory: q.commonErrorCategory || 'distractor_trap',
+      estimatedSeconds: q.estimatedSeconds || 25,
+    }));
+
+  return [...mergedSeeds, ...aiItems];
+}
+
 export function buildEmptyMatriculationSnapshot(userId: string): MatriculationSnapshot {
   const cycle = createInitialCycle(userId, 1);
   return {
@@ -120,12 +168,23 @@ export function buildEmptyMatriculationSnapshot(userId: string): MatriculationSn
 export async function loadMatriculationSnapshot(userId: string): Promise<MatriculationSnapshot> {
   try {
     const db = await openMatDb();
+    const schemaMarker = await getOne<{ key: string; value: string }>(
+      db,
+      'kv',
+      MAT_BANK_SCHEMA_KEY
+    );
     let questions = await getAll<MatQuestionItem>(db, 'matQuestions');
+
     if (questions.length === 0) {
       await putMany(db, 'matQuestions', MATRICULATION_SEED_QUESTIONS);
+      await putOne(db, 'kv', { key: MAT_BANK_SCHEMA_KEY, value: MAT_BANK_SCHEMA_VALUE });
       questions = MATRICULATION_SEED_QUESTIONS;
+    } else if (schemaMarker?.value !== MAT_BANK_SCHEMA_VALUE) {
+      questions = migrateLegacyQuestions(questions, MATRICULATION_SEED_QUESTIONS);
+      await clearStore(db, 'matQuestions');
+      await putMany(db, 'matQuestions', questions);
+      await putOne(db, 'kv', { key: MAT_BANK_SCHEMA_KEY, value: MAT_BANK_SCHEMA_VALUE });
     } else {
-      // Top up any newly introduced curated seed IDs without overwriting user/AI items
       const existingIds = new Set(questions.map((q) => q.questionId));
       const missingSeeds = MATRICULATION_SEED_QUESTIONS.filter((q) => !existingIds.has(q.questionId));
       if (missingSeeds.length > 0) {
@@ -146,22 +205,42 @@ export async function loadMatriculationSnapshot(userId: string): Promise<Matricu
 
     const attempts = attemptsAll
       .filter((a) => a.userId === userId)
+      .map((a) => ({ ...a, competencyId: normalizeCompetencyId(a.competencyId) }))
       .sort((a, b) => a.attemptedAt.localeCompare(b.attemptedAt));
 
     const competencies = createAllInitialCompetencies();
+    const validCompSet = new Set<string>(CORE_COMPETENCIES);
     for (const row of compRows) {
-      competencies[row.competencyId as CompetencyId] = row;
+      if (validCompSet.has(row.competencyId)) {
+        competencies[row.competencyId as CompetencyId] = row;
+      }
     }
 
     let cycles = cyclesAll
       .filter((c) => c.userId === userId)
+      .map((c) => ({
+        ...c,
+        targetCompetencies:
+          c.targetCompetencies.length === CORE_COMPETENCIES.length &&
+          c.targetCompetencies.every((id) => validCompSet.has(id))
+            ? c.targetCompetencies
+            : [...CORE_COMPETENCIES],
+      }))
       .sort((a, b) => b.cycleNumber - a.cycleNumber);
+
     let activeCycle = cycles.find((c) => c.cycleStatus !== 'completed') ?? cycles[0];
     if (!activeCycle) {
       activeCycle = createInitialCycle(userId, 1);
       await putOne(db, 'matCycles', activeCycle);
       cycles = [activeCycle];
     }
+
+    const questionIdsSet = new Set(questions.map((q) => q.questionId));
+    const validActiveSession =
+      activeSession?.status === 'in_progress' &&
+      activeSession.questionIds.every((qid) => questionIdsSet.has(qid))
+        ? activeSession
+        : null;
 
     const learnerMemory =
       storedMemory ?? buildLongitudinalMemory({ userId, attempts, cycles });
@@ -173,7 +252,7 @@ export async function loadMatriculationSnapshot(userId: string): Promise<Matricu
       competencies,
       cycles,
       activeCycle,
-      activeSession: activeSession?.status === 'in_progress' ? activeSession : null,
+      activeSession: validActiveSession,
       generationRecords: genRecords.sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
       learnerMemory,
     };
