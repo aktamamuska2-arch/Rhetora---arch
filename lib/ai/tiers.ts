@@ -227,6 +227,7 @@ export function formatApiKeyHeader(raw: string | undefined | null): string {
   return raw
     .split(/[\r\n,;]+/g)
     .map((part) => part.trim())
+    // eslint-disable-next-line no-control-regex
     .filter((part) => part.length > 0 && !/[\x00-\x1f\x7f\s]/.test(part))
     .slice(0, MAX_POOL_KEYS)
     .join(',');

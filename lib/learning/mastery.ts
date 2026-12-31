@@ -94,7 +94,7 @@ export function evaluateSkillEvidenceMastery(
     Boolean(retentionItem) &&
     new Date(retentionItem!.nextReviewAt).getTime() <= now.getTime();
 
-  let learningState: LearningStateKind = 'focus';
+  let learningState: LearningStateKind;
   if (isDueForRetention && totalAttempts >= 2) {
     learningState = 'retention';
   } else if (masteryReady) {
@@ -105,7 +105,7 @@ export function evaluateSkillEvidenceMastery(
     learningState = 'focus';
   }
 
-  let summary = '';
+  let summary: string;
   if (confidence === 'insufficient_evidence') {
     summary = `Bukti belum memadai (${totalAttempts} observasi, ${distinctPassages} teks). Dibutuhkan minimal ${MASTERY_POLICY.minAttemptsForMastery} soal dari >= 2 teks sebelum diklaim dikuasai.`;
   } else if (masteryReady) {

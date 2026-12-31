@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
+import { Link } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
@@ -27,7 +27,11 @@ import {
   evaluateStructuredAttempt,
 } from '@/lib/learning';
 import { PassagePane } from '@/components/PassagePane';
-import { ExerciseRenderer, isResponseReady } from '@/components/exercises/ExerciseRenderer';
+import {
+  ExerciseRenderer,
+  isMultipleChoiceQuestion,
+  isResponseReady,
+} from '@/components/exercises/ExerciseRenderer';
 import type { EvaluationResult, LessonType, UserResponse } from '@/lib/rhetora/types';
 import type { StructuredAssessmentCriteria } from '@/lib/learning/types';
 
@@ -134,7 +138,7 @@ export function LessonPlayerView({
           Kembali ke jalur belajar untuk memilih salah satu dari 8 chapter Stage I.
         </p>
         <Link
-          href="/path"
+          to="/path"
           className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] text-sm font-semibold"
         >
           <ArrowLeft className="w-4 h-4" />
@@ -144,13 +148,16 @@ export function LessonPlayerView({
     );
   }
 
-  const handleSubmit = async () => {
+  const isInstantMcq = currentQuestion ? isMultipleChoiceQuestion(currentQuestion) : false;
+
+  const handleSubmit = async (answerOverride?: UserResponse) => {
     if (!currentQuestion || feedback) return;
-    if (!isResponseReady(currentQuestion, draftAnswer)) return;
+    const responseToSubmit = answerOverride ?? draftAnswer;
+    if (!isResponseReady(currentQuestion, responseToSubmit)) return;
 
     const { evaluation, criteria } = evaluateStructuredAttempt(
       currentQuestion,
-      draftAnswer!,
+      responseToSubmit!,
       showHint
     );
     const elapsed = Date.now() - startedAtRef.current;
@@ -159,7 +166,7 @@ export function LessonPlayerView({
     const xpEarned = await recordAttempt({
       question: currentQuestion,
       lessonType,
-      userAnswer: draftAnswer!,
+      userAnswer: responseToSubmit!,
       correct: evaluation.correct,
       score: evaluation.score,
       usedHint: showHint,
@@ -177,6 +184,14 @@ export function LessonPlayerView({
         xp: xpEarned,
       },
     ]);
+  };
+
+  const handleDraftChange = (next: UserResponse) => {
+    if (feedback) return;
+    setDraftAnswer(next);
+    if (isInstantMcq) {
+      void handleSubmit(next);
+    }
   };
 
   const handleNext = async () => {
@@ -223,7 +238,7 @@ export function LessonPlayerView({
       <header className="sticky top-0 z-20 bg-[var(--surface)]/95 backdrop-blur-sm border-b border-[var(--border)] px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
         <div className="flex items-center gap-3 min-w-0">
           <Link
-            href="/path"
+            to="/path"
             aria-label="Kembali ke Jalur Belajar"
             className="p-2 rounded-xl text-[var(--ink-secondary)] hover:bg-[var(--surface-muted)] shrink-0"
           >
@@ -439,7 +454,7 @@ export function LessonPlayerView({
                       question={currentQuestion}
                       passage={currentPassage}
                       value={draftAnswer}
-                      onChange={setDraftAnswer}
+                      onChange={handleDraftChange}
                       disabled={Boolean(feedback)}
                       revealCorrect={Boolean(feedback)}
                     />
@@ -507,17 +522,18 @@ export function LessonPlayerView({
                     )}
 
                     {/* Primary Action */}
-                    <div className="flex items-center justify-end gap-3 pt-1">
-                      {!feedback ? (
-                        <button
-                          type="button"
-                          onClick={() => void handleSubmit()}
-                          disabled={!isResponseReady(currentQuestion, draftAnswer)}
-                          className="w-full sm:w-auto px-6 py-3 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] text-sm font-bold disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                        >
-                          Periksa Jawaban
-                        </button>
-                      ) : (
+                    {(!isInstantMcq || feedback) && (
+                      <div className="flex items-center justify-end gap-3 pt-1">
+                        {!feedback ? (
+                          <button
+                            type="button"
+                            onClick={() => void handleSubmit()}
+                            disabled={!isResponseReady(currentQuestion, draftAnswer)}
+                            className="w-full sm:w-auto px-6 py-3 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] text-sm font-bold disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                          >
+                            Periksa Jawaban
+                          </button>
+                        ) : (
                         <button
                           type="button"
                           onClick={() => void handleNext()}
@@ -531,7 +547,8 @@ export function LessonPlayerView({
                           <ArrowRight className="w-4 h-4" aria-hidden="true" />
                         </button>
                       )}
-                    </div>
+                      </div>
+                    )}
                   </motion.section>
                 </AnimatePresence>
               </div>
@@ -586,7 +603,7 @@ export function LessonPlayerView({
 
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
                 <Link
-                  href={
+                  to={
                     firstPassageId
                       ? `/practice?mode=extensive&passageId=${firstPassageId}`
                       : '/practice?mode=extensive'
@@ -597,7 +614,7 @@ export function LessonPlayerView({
                   <span>Uji Ringkas Teks</span>
                 </Link>
                 <Link
-                  href="/path"
+                  to="/path"
                   className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl border border-[var(--border)] text-sm font-semibold text-[var(--ink)] hover:bg-[var(--surface-muted)]"
                 >
                   <span>Jalur Belajar</span>

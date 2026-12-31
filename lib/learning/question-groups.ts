@@ -236,7 +236,7 @@ export function deriveLearnerGroupState(
   const recent = relevantAttempts.slice(-4);
   const recentAcc = recent.length > 0 ? recent.filter((a) => a.correct).length / recent.length : 0;
 
-  let learningState: LearningStateKind = 'focus';
+  let learningState: LearningStateKind;
   if (dueRetention && attemptsCount >= 2) {
     learningState = 'retention';
   } else if (

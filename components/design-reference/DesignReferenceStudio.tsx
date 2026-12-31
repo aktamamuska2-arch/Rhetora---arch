@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import Link from 'next/link';
+import { Link } from 'react-router-dom';
 import {
   ArrowLeft,
   Monitor,
@@ -178,7 +178,7 @@ export function DesignReferenceStudio() {
           </nav>
 
           <Link
-            href="/"
+            to="/"
             className="inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg border text-xs font-medium whitespace-nowrap shrink-0 order-2 sm:order-3"
             style={{ borderColor: tokens.border, color: tokens.inkSecondary }}
           >

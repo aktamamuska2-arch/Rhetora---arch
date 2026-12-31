@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import Link from 'next/link';
+import { Link } from 'react-router-dom';
 import { ArrowRight, Check, ChevronDown, ChevronUp, Layers, Lock, PenLine } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useRhetora } from '@/components/AppContext';
@@ -210,7 +210,7 @@ export function PathView() {
                         return (
                           <Link
                             key={lt}
-                            href={`/lesson/${ch.id}/${lt}`}
+                            to={`/lesson/${ch.id}/${lt}`}
                             className={`group rounded-2xl border p-4 flex flex-col h-full transition-all ${
                               isNext
                                 ? 'bg-[var(--surface-elevated)] rhetora-card-glow hover:border-[var(--accent)]'
@@ -286,7 +286,7 @@ export function PathView() {
                               </p>
                             </div>
                             <Link
-                              href={`/lesson/${ch.id}/guided_practice?groupId=${grp.definition.id}`}
+                              to={`/lesson/${ch.id}/guided_practice?groupId=${grp.definition.id}`}
                               className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--surface-muted)] hover:bg-[var(--accent)] text-[var(--ink)] hover:text-white border border-[var(--border)] hover:border-transparent text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
                             >
                               <span>Latih Paket</span>

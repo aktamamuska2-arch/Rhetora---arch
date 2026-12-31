@@ -69,9 +69,9 @@ export function updateRetentionScheduleItem(
   const isUnassistedSuccess = params.correct && params.score >= 0.75 && !params.usedHint;
   const isAssistedSuccess = params.correct || params.score >= 0.6;
 
-  let nextIdx = existing?.intervalIndex ?? 0;
-  let lastStatus: RetentionScheduleItem['lastStatus'] = 'struggle';
-  let dueReason = `Jadwal pengulangan pertama untuk memperkuat ${skillLabel}.`;
+  let nextIdx: number;
+  let lastStatus: RetentionScheduleItem['lastStatus'];
+  let dueReason: string;
 
   if (isUnassistedSuccess) {
     nextIdx = existing ? Math.min(intervals.length - 1, existing.intervalIndex + 1) : 1;

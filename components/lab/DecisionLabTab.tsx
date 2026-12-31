@@ -306,7 +306,7 @@ export function DecisionLabTab({
     URL.revokeObjectURL(url);
   };
 
-  let parsedKeyList: string[] = [];
+  let parsedKeyList: string[];
   try {
     parsedKeyList = Object.keys(JSON.parse(questionsJson) as Record<string, unknown>);
   } catch {

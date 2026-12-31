@@ -157,6 +157,7 @@ export function parseUserSuppliedApiKeys(
 
   for (const candidate of rawCandidates) {
     if (candidate.length < 8 || candidate.length > 512) continue;
+    // eslint-disable-next-line no-control-regex
     if (/[\s\x00-\x1f\x7f]/.test(candidate)) continue;
     if (PLACEHOLDER_TOKENS.has(candidate.toUpperCase()) || candidate.startsWith('MY_')) {
       continue;

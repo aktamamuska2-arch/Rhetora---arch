@@ -470,6 +470,10 @@ export function ExerciseRenderer(props: ExerciseProps) {
   }
 }
 
+export function isMultipleChoiceQuestion(question: Question): boolean {
+  return question.type === 'multiple_choice' || question.type === 'vocabulary_in_context';
+}
+
 export function isResponseReady(question: Question, response: UserResponse | undefined): boolean {
   if (!response) return false;
   if (question.type === 'matching_headings') {

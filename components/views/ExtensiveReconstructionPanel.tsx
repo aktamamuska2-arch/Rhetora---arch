@@ -13,7 +13,11 @@ import {
 import { evaluateAnswer } from '@/lib/rhetora/evaluation';
 import { getDomainById } from '@/lib/rhetora/curriculum';
 import { PassagePane } from '@/components/PassagePane';
-import { ExerciseRenderer, isResponseReady } from '@/components/exercises/ExerciseRenderer';
+import {
+  ExerciseRenderer,
+  isMultipleChoiceQuestion,
+  isResponseReady,
+} from '@/components/exercises/ExerciseRenderer';
 import type { EvaluationResult, Question, UserResponse } from '@/lib/rhetora/types';
 
 const RECONSTRUCTION_ASPECT_OPTIONS: Array<{ value: ReconstructionAspect; label: string }> = [
@@ -109,21 +113,31 @@ export function ExtensiveReconstructionPanel({
   }
 
   const activeGlobalQ = extensivePack.globalCheckQuestions[globalIdx];
+  const isInstantGlobalMcq = activeGlobalQ ? isMultipleChoiceQuestion(activeGlobalQ) : false;
 
-  const handleGlobalSubmit = async () => {
-    if (!activeGlobalQ || globalFeedback || !isResponseReady(activeGlobalQ, globalDraft)) return;
-    const evalRes = evaluateAnswer(activeGlobalQ, globalDraft!);
+  const handleGlobalSubmit = async (answerOverride?: UserResponse) => {
+    const responseToSubmit = answerOverride ?? globalDraft;
+    if (!activeGlobalQ || globalFeedback || !isResponseReady(activeGlobalQ, responseToSubmit)) return;
+    const evalRes = evaluateAnswer(activeGlobalQ, responseToSubmit!);
     setGlobalFeedback(evalRes);
     await recordAttempt({
       question: activeGlobalQ,
       lessonType: 'practice_review',
-      userAnswer: globalDraft!,
+      userAnswer: responseToSubmit!,
       correct: evalRes.correct,
       score: evalRes.score,
       usedHint: false,
       responseTimeMs: 9000,
       errorCategory: evalRes.errorCategory,
     });
+  };
+
+  const handleGlobalDraftChange = (next: UserResponse) => {
+    if (globalFeedback) return;
+    setGlobalDraft(next);
+    if (isInstantGlobalMcq) {
+      void handleGlobalSubmit(next);
+    }
   };
 
   const handleReconstructionSubmit = async (e: React.FormEvent) => {
@@ -377,7 +391,7 @@ export function ExtensiveReconstructionPanel({
                   question={activeGlobalQ}
                   passage={activePassage}
                   value={globalDraft}
-                  onChange={setGlobalDraft}
+                  onChange={handleGlobalDraftChange}
                   disabled={Boolean(globalFeedback)}
                   revealCorrect={Boolean(globalFeedback)}
                 />
@@ -386,32 +400,34 @@ export function ExtensiveReconstructionPanel({
                     <strong>{globalFeedback.feedbackTitleId}</strong> {globalFeedback.feedbackDetailId}
                   </p>
                 )}
-                <div className="flex items-center justify-end gap-2">
-                  {!globalFeedback ? (
-                    <button
-                      type="button"
-                      onClick={() => void handleGlobalSubmit()}
-                      disabled={!isResponseReady(activeGlobalQ, globalDraft)}
-                      className="px-4 py-2 rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] text-xs font-bold disabled:opacity-40"
-                    >
-                      Periksa
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setGlobalIdx(
-                          (i) => (i + 1) % extensivePack.globalCheckQuestions.length
-                        );
-                        setGlobalDraft(undefined);
-                        setGlobalFeedback(null);
-                      }}
-                      className="px-4 py-2 rounded-lg bg-[var(--ink)] text-[var(--surface)] text-xs font-semibold"
-                    >
-                      Soal Global Berikutnya →
-                    </button>
-                  )}
-                </div>
+                {(!isInstantGlobalMcq || globalFeedback) && (
+                  <div className="flex items-center justify-end gap-2">
+                    {!globalFeedback ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleGlobalSubmit()}
+                        disabled={!isResponseReady(activeGlobalQ, globalDraft)}
+                        className="px-4 py-2 rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] text-xs font-bold disabled:opacity-40"
+                      >
+                        Periksa
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setGlobalIdx(
+                            (i) => (i + 1) % extensivePack.globalCheckQuestions.length
+                          );
+                          setGlobalDraft(undefined);
+                          setGlobalFeedback(null);
+                        }}
+                        className="px-4 py-2 rounded-lg bg-[var(--ink)] text-[var(--surface)] text-xs font-semibold"
+                      >
+                        Soal Global Berikutnya →
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             ) : null}
           </section>

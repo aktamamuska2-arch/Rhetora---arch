@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
+import { Link } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
@@ -43,6 +43,10 @@ import type {
 function formatSec(ms: number | null): string {
   if (!ms || ms <= 0) return '—';
   return `${(ms / 1000).toFixed(1)} dtk`;
+}
+
+function getNowMs(): number {
+  return Date.now();
 }
 
 export function MatriculationSessionView() {
@@ -100,7 +104,7 @@ export function MatriculationSessionView() {
 
     // Freeze elapsed time immediately on submit so feedback reading time is never counted.
     const responseTimeMs =
-      questionStartRef.current > 0 ? Math.max(0, Date.now() - questionStartRef.current) : 0;
+      questionStartRef.current > 0 ? Math.max(0, getNowMs() - questionStartRef.current) : 0;
     setSubmitting(true);
 
     try {
@@ -316,7 +320,7 @@ export function MatriculationSessionView() {
 
           <div className="flex flex-wrap items-center gap-3 pt-2">
             <Link
-              href="/matriculation"
+              to="/matriculation"
               className="inline-flex items-center gap-2 px-6 py-3 rounded-xl rhetora-btn-gradient text-white text-sm font-bold"
             >
               <span>Kembali ke Dasbor Matrikulasi</span>
@@ -344,7 +348,7 @@ export function MatriculationSessionView() {
           Mulai diagnostik atau latihan adaptif dari halaman Matrikulasi.
         </p>
         <Link
-          href="/matriculation"
+          to="/matriculation"
           className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl rhetora-btn-gradient text-white text-sm font-semibold"
         >
           <ArrowLeft className="w-4 h-4" aria-hidden="true" />
@@ -368,7 +372,7 @@ export function MatriculationSessionView() {
       <header className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-3">
           <Link
-            href="/matriculation"
+            to="/matriculation"
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
           >
             <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
@@ -483,9 +487,13 @@ export function MatriculationSessionView() {
                 <button
                   key={opt.id}
                   type="button"
-                  disabled={Boolean(feedback)}
-                  onClick={() => setSelectedAnswer(opt.id)}
-                  className={`w-full text-left rounded-2xl border px-4 py-3.5 flex items-center gap-3.5 transition-all ${optClass}`}
+                  disabled={Boolean(feedback) || submitting}
+                  onClick={() => {
+                    if (feedback || submitting) return;
+                    setSelectedAnswer(opt.id);
+                    void handleSubmit(opt.id);
+                  }}
+                  className={`w-full text-left rounded-2xl border px-4 py-3.5 flex items-center gap-3.5 transition-all disabled:cursor-default ${optClass}`}
                 >
                   <span
                     className={`w-7 h-7 rounded-lg font-mono-num text-xs font-bold flex items-center justify-center shrink-0 ${
@@ -527,7 +535,7 @@ export function MatriculationSessionView() {
           </div>
         )}
 
-        {!feedback && (
+        {!feedback && !isClosedMcq && (
           <div className="flex justify-end">
             <button
               type="button"

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
-import Link from 'next/link';
+import { Link } from 'react-router-dom';
 import { useRhetora } from '@/components/AppContext';
 import { DecisionLabTab } from '@/components/lab/DecisionLabTab';
 import { SemanticLabTab } from '@/components/lab/SemanticLabTab';
@@ -107,7 +107,7 @@ export function IntelligenceLabView() {
             </strong>
           </span>
           <span aria-hidden="true">·</span>
-          <Link href="/settings" className="text-[var(--accent)] hover:underline font-sans">
+          <Link to="/settings" className="text-[var(--accent)] hover:underline font-sans">
             Atur feature flag →
           </Link>
         </div>

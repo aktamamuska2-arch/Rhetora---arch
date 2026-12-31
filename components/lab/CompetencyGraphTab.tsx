@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import Link from 'next/link';
+import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowRight,
@@ -641,7 +641,7 @@ export function CompetencyGraphTab() {
                   Memisahkan tegas <em>konsisten lintas konteks</em> (tanpa intervensi) dari <em>transfer terverifikasi</em> (setelah intervensi &amp; baseline).
                 </p>
               </div>
-              <Link href="/practice" className="text-xs text-[var(--accent)] hover:underline whitespace-nowrap">
+              <Link to="/practice" className="text-xs text-[var(--accent)] hover:underline whitespace-nowrap">
                 Tambah bukti di Bank Soal →
               </Link>
             </div>
@@ -711,7 +711,7 @@ export function CompetencyGraphTab() {
             {diagnosticGraph.interventions.length === 0 ? (
               <p className="text-xs text-[var(--ink-secondary)]">
                 Belum ada intervensi aktif. Mulai latihan terarah dari panel diagnosis di{' '}
-                <Link href="/practice" className="text-[var(--accent)] hover:underline">
+                <Link to="/practice" className="text-[var(--accent)] hover:underline">
                   Bank Soal
                 </Link>{' '}
                 untuk melacak dampak sebelum/sesudah dan transfer lintas konteks.
@@ -805,7 +805,7 @@ export function CompetencyGraphTab() {
               {!latestDiagnosticCycle ? (
                 <p className="text-xs text-[var(--ink-secondary)]">
                   Belum ada siklus diagnosis yang dijalankan dari latihan Reading nyata. Buka{' '}
-                  <Link href="/practice" className="text-[var(--accent)] hover:underline">
+                  <Link to="/practice" className="text-[var(--accent)] hover:underline">
                     Bank Soal
                   </Link>{' '}
                   dan klik <strong>Diagnosis Mendalam</strong> setelah menjawab soal untuk melihat jejak eksekusi nyata di sini.
@@ -964,7 +964,7 @@ export function CompetencyGraphTab() {
               {activeEvidenceForProposalComp.length === 0 ? (
                 <p className="rounded-lg border border-dashed border-[var(--border)] px-3 py-2 text-[11px] text-[var(--ink-muted)]">
                   Belum ada EvidenceRecord nyata untuk kompetensi ini. Selesaikan soal terkait di{' '}
-                  <Link href="/practice" className="text-[var(--accent)] hover:underline">
+                  <Link to="/practice" className="text-[var(--accent)] hover:underline">
                     Bank Soal
                   </Link>{' '}
                   — placeholder sintetis tidak lagi diizinkan.

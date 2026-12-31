@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import Link from 'next/link';
+import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   CalendarClock,
@@ -37,7 +37,11 @@ import type { VectorSearchResult } from '@/lib/intelligence/types';
 import { getCanonicalEntityBySkillId } from '@/lib/graph';
 import type { InterventionOutcome, OrchestrationCycleResult } from '@/lib/graph/types';
 import { PassagePane } from '@/components/PassagePane';
-import { ExerciseRenderer, isResponseReady } from '@/components/exercises/ExerciseRenderer';
+import {
+  ExerciseRenderer,
+  isMultipleChoiceQuestion,
+  isResponseReady,
+} from '@/components/exercises/ExerciseRenderer';
 import { ExtensiveReconstructionPanel } from '@/components/views/ExtensiveReconstructionPanel';
 import type { EvaluationResult, Question, UserResponse } from '@/lib/rhetora/types';
 
@@ -320,22 +324,33 @@ export function PracticeView({
     ? passages.find((p) => p.id === activeQuestion.passageId)
     : undefined;
 
-  const submitReview = async () => {
-    if (!activeQuestion || feedback || !isResponseReady(activeQuestion, draftAnswer)) return;
-    const res = evaluateAnswer(activeQuestion, draftAnswer!);
+  const isInstantMcq = activeQuestion ? isMultipleChoiceQuestion(activeQuestion) : false;
+
+  const submitReview = async (answerOverride?: UserResponse) => {
+    const responseToSubmit = answerOverride ?? draftAnswer;
+    if (!activeQuestion || feedback || !isResponseReady(activeQuestion, responseToSubmit)) return;
+    const res = evaluateAnswer(activeQuestion, responseToSubmit!);
     setFeedback(res);
     setActiveDiagnosis(null);
     setInterventionNote(null);
     await recordAttempt({
       question: activeQuestion,
       lessonType: 'practice_review',
-      userAnswer: draftAnswer!,
+      userAnswer: responseToSubmit!,
       correct: res.correct,
       score: res.score,
       usedHint: false,
       responseTimeMs: 8000,
       errorCategory: res.errorCategory,
     });
+  };
+
+  const handleDraftChange = (next: UserResponse) => {
+    if (feedback) return;
+    setDraftAnswer(next);
+    if (isInstantMcq) {
+      void submitReview(next);
+    }
   };
 
   const handleRequestDiagnosis = async () => {
@@ -427,7 +442,7 @@ export function PracticeView({
               question={activeQuestion}
               passage={activePassage}
               value={draftAnswer}
-              onChange={setDraftAnswer}
+              onChange={handleDraftChange}
               disabled={Boolean(feedback)}
               revealCorrect={Boolean(feedback)}
             />
@@ -524,7 +539,7 @@ export function PracticeView({
                         </button>
                       ) : (
                         <Link
-                          href="/generator"
+                          to="/generator"
                           className="px-3.5 py-2 rounded-xl border border-[var(--accent)] text-[var(--accent)] font-semibold text-xs hover:bg-[var(--accent-soft)]"
                         >
                           Buat Soal Tervalidasi →
@@ -539,17 +554,18 @@ export function PracticeView({
               </div>
             )}
 
-            <div className="flex flex-wrap justify-end gap-2 pt-2">
-              {!feedback ? (
-                <button
-                  type="button"
-                  onClick={() => void submitReview()}
-                  disabled={!isResponseReady(activeQuestion, draftAnswer)}
-                  className="px-5 py-2.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] text-sm font-bold disabled:opacity-40"
-                >
-                  Periksa Jawaban
-                </button>
-              ) : (
+            {(!isInstantMcq || feedback) && (
+              <div className="flex flex-wrap justify-end gap-2 pt-2">
+                {!feedback ? (
+                  <button
+                    type="button"
+                    onClick={() => void submitReview()}
+                    disabled={!isResponseReady(activeQuestion, draftAnswer)}
+                    className="px-5 py-2.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] text-sm font-bold disabled:opacity-40"
+                  >
+                    Periksa Jawaban
+                  </button>
+                ) : (
                 <>
                   {!feedback.correct && (
                     <button
@@ -575,7 +591,8 @@ export function PracticeView({
                   </button>
                 </>
               )}
-            </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -669,7 +686,7 @@ export function PracticeView({
                   Belum ada jadwal retensi berjarak. Selesaikan latihan atau Question Group pertama agar Rhetora mulai melacak retensi jangka panjang Anda.
                 </p>
                 <Link
-                  href="/path"
+                  to="/path"
                   className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)] hover:underline self-start"
                 >
                   Buka Jalur Belajar <ArrowRight className="w-3.5 h-3.5" />
@@ -734,7 +751,7 @@ export function PracticeView({
                     Belum ada riwayat keterampilan. Selesaikan satu pelajaran di Stage I agar mesin adaptif dapat menyusun rekomendasi prioritas.
                   </p>
                   <Link
-                    href="/path"
+                    to="/path"
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)] hover:underline self-start"
                   >
                     Buka Jalur Belajar <ArrowRight className="w-3.5 h-3.5" />
@@ -775,7 +792,7 @@ export function PracticeView({
                           )}
                           {rem?.prerequisiteGroups[0] && (
                             <Link
-                              href={`/lesson/${rem.prerequisiteGroups[0].chapterId}/guided_practice?groupId=${rem.prerequisiteGroups[0].id}`}
+                              to={`/lesson/${rem.prerequisiteGroups[0].chapterId}/guided_practice?groupId=${rem.prerequisiteGroups[0].id}`}
                               className="text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink)] inline-flex items-center gap-1"
                             >
                               <Layers className="w-3.5 h-3.5" aria-hidden="true" />
@@ -936,7 +953,7 @@ export function PracticeView({
               <p className="text-[11px] text-[var(--ink-secondary)]">
                 {searchNote}{' '}
                 {searchNote.includes('Intelligence Lab') && (
-                  <Link href="/lab" className="text-[var(--accent)] font-medium hover:underline">
+                  <Link to="/lab" className="text-[var(--accent)] font-medium hover:underline">
                     Buka Intelligence Lab →
                   </Link>
                 )}

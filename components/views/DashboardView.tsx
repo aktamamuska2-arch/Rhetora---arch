@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo } from 'react';
-import Link from 'next/link';
+import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   Clock,
@@ -148,7 +148,7 @@ export function DashboardView() {
 
           <div className="relative z-10 flex flex-wrap items-center gap-3.5">
             <Link
-              href={`/lesson/${nextAction.chapter.id}/${nextAction.lessonType}`}
+              to={`/lesson/${nextAction.chapter.id}/${nextAction.lessonType}`}
               className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-[#111118] hover:bg-[#1B1B26] text-white text-sm font-bold whitespace-nowrap shrink-0 transition-transform active:scale-[0.98] shadow-lg shadow-black/25"
             >
               <span>{stats.completedLessons === 0 ? 'Mulai Belajar' : 'Lanjutkan Sesi'}</span>
@@ -226,7 +226,7 @@ export function DashboardView() {
           return (
             <Link
               key={act.intent}
-              href={act.href}
+              to={act.href}
               className={`group bg-[var(--surface)] border rounded-2xl p-6 flex flex-col justify-between gap-5 transition-all hover:border-[var(--accent)] hover:-translate-y-0.5 ${
                 isFeatured ? 'rhetora-card-glow' : 'border-[var(--border)]'
               }`}
@@ -266,7 +266,7 @@ export function DashboardView() {
 
       {/* Adaptive Matriculation Quick Entry */}
       <Link
-        href="/matriculation"
+        to="/matriculation"
         className="group bg-[var(--surface)] border border-[var(--border-accent)] hover:border-[var(--accent)] rounded-2xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-all"
       >
         <div className="flex items-center gap-3.5 min-w-0">
@@ -294,7 +294,7 @@ export function DashboardView() {
         className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[var(--border)]"
       >
         <Link
-          href={
+          to={
             focusTop
               ? `/lesson/${focusTop.definition.chapterId}/guided_practice?groupId=${focusTop.definition.id}`
               : '/path'
@@ -313,7 +313,7 @@ export function DashboardView() {
         </Link>
 
         <Link
-          href={
+          to={
             consolidationTop
               ? `/lesson/${consolidationTop.definition.chapterId}/mixed_drills?groupId=${consolidationTop.definition.id}`
               : '/practice?mode=extensive'
@@ -332,7 +332,7 @@ export function DashboardView() {
         </Link>
 
         <Link
-          href="/practice?mode=retention"
+          to="/practice?mode=retention"
           className="p-4 sm:p-5 flex items-center justify-between gap-3 hover:bg-[var(--surface-muted)]/60 transition-colors rounded-b-2xl md:rounded-r-2xl md:rounded-bl-none"
         >
           <div className="min-w-0">
@@ -356,7 +356,7 @@ export function DashboardView() {
           <div className="flex items-center justify-between mb-5">
             <h2 className="font-display text-lg font-bold text-[var(--ink)]">Peta Stage I</h2>
             <Link
-              href="/path"
+              to="/path"
               className="text-xs font-semibold text-[var(--accent)] hover:underline whitespace-nowrap"
             >
               Semua 8 chapter →
@@ -375,7 +375,7 @@ export function DashboardView() {
               return (
                 <Link
                   key={ch.id}
-                  href={`/lesson/${ch.id}/discover`}
+                  to={`/lesson/${ch.id}/discover`}
                   className="relative py-2.5 flex items-center justify-between gap-4 hover:bg-[var(--surface-muted)]/60 px-1.5 -mx-1.5 rounded-xl transition-colors"
                 >
                   <div className="flex items-center gap-3.5 min-w-0">
@@ -428,7 +428,7 @@ export function DashboardView() {
                     sesi pertamamu untuk membuka peta kekuatan skill.
                   </p>
                   <Link
-                    href="/lesson/ch01/guided_practice"
+                    to="/lesson/ch01/guided_practice"
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--accent-soft)] text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white text-xs font-semibold transition-colors"
                   >
                     <span>Mulai latihan cepat Ch. 01</span>
@@ -452,7 +452,7 @@ export function DashboardView() {
                         {rec.reasonId}
                       </p>
                       <Link
-                        href={`/lesson/${rec.chapterId}/mixed_drills`}
+                        to={`/lesson/${rec.chapterId}/mixed_drills`}
                         className="text-xs font-semibold text-[var(--accent)] hover:underline"
                       >
                         Latih skill ini →
@@ -481,7 +481,7 @@ export function DashboardView() {
 
           <div className="grid grid-cols-2 gap-3">
             <Link
-              href="/practice"
+              to="/practice"
               className="bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--accent)] rounded-2xl p-4 flex flex-col gap-1.5 transition-colors"
             >
               <div className="flex items-center justify-between text-[var(--accent)]">
@@ -494,7 +494,7 @@ export function DashboardView() {
             </Link>
 
             <Link
-              href="/generator"
+              to="/generator"
               className="bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--accent)] rounded-2xl p-4 flex flex-col gap-1.5 transition-colors"
             >
               <div className="flex items-center justify-between text-[var(--accent)]">

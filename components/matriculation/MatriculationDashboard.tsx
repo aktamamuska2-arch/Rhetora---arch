@@ -1,8 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   CheckCircle2,
@@ -65,7 +64,7 @@ function formatSec(ms: number | null): string {
 }
 
 export function MatriculationDashboard() {
-  const router = useRouter();
+  const navigate = useNavigate();
   const { activeLearnerId, aiSettings } = useRhetora();
   const [snapshot, setSnapshot] = useState<MatriculationSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
@@ -117,7 +116,7 @@ export function MatriculationDashboard() {
     compId?: CompetencyId
   ) => {
     if (!snapshot) return;
-    let session = null;
+    let session;
 
     if (mode === 'diagnostic') {
       session = createDiagnosticSession({
@@ -166,7 +165,7 @@ export function MatriculationDashboard() {
     }
 
     await persistMatActiveSession(session);
-    router.push('/matriculation/session');
+    navigate('/matriculation/session');
   };
 
   const handleReplenish = async (bp: QuestionGenerationBlueprint) => {
@@ -308,7 +307,7 @@ export function MatriculationDashboard() {
           <div className="relative z-10 flex flex-wrap items-center gap-3">
             {snapshot.activeSession ? (
               <Link
-                href="/matriculation/session"
+                to="/matriculation/session"
                 className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#111118] hover:bg-[#1B1B26] text-white text-sm font-bold shadow-lg shadow-black/25"
               >
                 <span>Lanjutkan Sesi ({snapshot.activeSession.currentIndex + 1}/{snapshot.activeSession.questionIds.length})</span>
@@ -496,34 +495,34 @@ export function MatriculationDashboard() {
                 {/* Action Button */}
                 <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--border)]">
                   <span className="text-[11px] font-mono-num text-[var(--ink-muted)] whitespace-nowrap">
-                    {unusedAtLvl.length} Lv.{profile.currentDifficulty} · {unused.length} siap
+                    {unusedAtLvl.length} Lv.{profile.currentDifficulty} · {unused.length}
                   </span>
                   {hasProbe ? (
                     <button
                       type="button"
                       onClick={() => void launchSession('probe', compId)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl rhetora-btn-gradient text-white text-xs font-semibold"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl rhetora-btn-gradient text-white text-xs font-semibold whitespace-nowrap shrink-0"
                     >
                       <span>Uji Promosi</span>
-                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                      <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                     </button>
                   ) : hasRetentionDue ? (
                     <button
                       type="button"
                       onClick={() => void launchSession('retention', compId)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-500/20 text-sky-300 border border-sky-500/35 text-xs font-semibold"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-500/20 text-sky-300 border border-sky-500/35 text-xs font-semibold whitespace-nowrap shrink-0"
                     >
                       <span>Cek Retensi</span>
-                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                      <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                     </button>
                   ) : (
                     <button
                       type="button"
                       onClick={() => void launchSession('focus', compId)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--surface-muted)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] hover:border-transparent text-xs font-semibold text-[var(--ink)] transition-colors"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--surface-muted)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] hover:border-transparent text-xs font-semibold text-[var(--ink)] whitespace-nowrap shrink-0 transition-colors"
                     >
                       <span>Latih Fokus</span>
-                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                      <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                     </button>
                   )}
                 </div>
@@ -547,7 +546,7 @@ export function MatriculationDashboard() {
             </p>
           </div>
           <Link
-            href="/settings"
+            to="/settings"
             className="text-xs font-semibold text-[var(--accent)] hover:underline whitespace-nowrap"
           >
             Atur Pool 6 API Key →

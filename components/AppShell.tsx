@@ -1,8 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { Link, useLocation } from 'react-router-dom';
 import {
   BarChart3,
   Clock,
@@ -72,12 +71,9 @@ export function AppShell({
   children: React.ReactNode;
   focusMode?: boolean;
 }) {
-  const pathname = usePathname();
-  const router = useRouter();
+  const { pathname } = useLocation();
   const { summary, preferences, updatePreferences } = useRhetora();
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [pendingNav, setPendingNav] = useState<{ href: string; fromPathname: string } | null>(null);
-  const pendingHref = pendingNav && pendingNav.fromPathname === pathname ? pendingNav.href : null;
 
   if (focusMode) {
     return (
@@ -94,11 +90,7 @@ export function AppShell({
   const isActive = (href: string) =>
     href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`);
 
-  const handleNavStart = (href: string, onNavigate?: () => void) => {
-    const cleanTarget = href.split('?')[0];
-    if (cleanTarget !== pathname) {
-      setPendingNav({ href, fromPathname: pathname });
-    }
+  const handleNavStart = (onNavigate?: () => void) => {
     onNavigate?.();
   };
 
@@ -108,22 +100,16 @@ export function AppShell({
     <nav aria-label="Navigasi utama" className="flex flex-col gap-1.5">
       {[...PRIMARY_NAV, ...SECONDARY_NAV].map((item) => {
         const active = isActive(item.href);
-        const pending = pendingHref === item.href && !active;
         const Icon = item.icon;
         return (
           <Link
             key={item.href}
-            href={item.href}
-            prefetch
-            onMouseEnter={() => router.prefetch(item.href)}
-            onFocus={() => router.prefetch(item.href)}
-            onClick={() => handleNavStart(item.href, onNavigate)}
+            to={item.href}
+            onClick={() => handleNavStart(onNavigate)}
             className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap transition-all ${
               active
                 ? 'rhetora-btn-gradient text-white font-semibold'
-                : pending
-                  ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
-                  : 'text-[var(--ink-secondary)] hover:bg-[var(--surface-muted)] hover:text-[var(--ink)]'
+                : 'text-[var(--ink-secondary)] hover:bg-[var(--surface-muted)] hover:text-[var(--ink)]'
             }`}
           >
             <span className="flex items-center gap-3 min-w-0">
@@ -139,21 +125,12 @@ export function AppShell({
 
   return (
     <div className="min-h-screen rhetora-ambient-bg text-[var(--ink)] lg:flex">
-      {pendingHref && (
-        <div
-          aria-hidden="true"
-          className="fixed top-0 inset-x-0 z-50 h-0.5 bg-[var(--accent-soft)] overflow-hidden"
-        >
-          <div className="h-full w-1/2 rhetora-btn-gradient animate-pulse" />
-        </div>
-      )}
-
       {/* Desktop Left Rail */}
       <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 lg:sticky lg:top-0 lg:h-screen bg-[var(--surface)]/95 backdrop-blur-md border-r border-[var(--border)] px-5 py-6 justify-between">
         <div className="flex flex-col gap-7">
           <div className="flex items-center justify-between px-1.5">
             <Link
-              href="/"
+              to="/"
               className="inline-flex items-center gap-2.5 font-display text-2xl font-bold tracking-tight text-[var(--ink)] whitespace-nowrap"
             >
               <span
@@ -200,7 +177,7 @@ export function AppShell({
           </div>
 
           <Link
-            href="/lab"
+            to="/lab"
             className={`pt-2.5 border-t border-[var(--border)] flex items-center gap-2 text-xs font-medium whitespace-nowrap transition-colors ${
               isActive('/lab')
                 ? 'text-[var(--accent)] font-semibold'
@@ -216,7 +193,7 @@ export function AppShell({
       {/* Mobile Compact Header (56px) */}
       <header className="lg:hidden sticky top-0 z-30 h-14 bg-[var(--surface)]/92 backdrop-blur-md border-b border-[var(--border)] px-4 flex items-center justify-between">
         <Link
-          href="/"
+          to="/"
           className="inline-flex items-center gap-2 font-display text-xl font-bold tracking-tight text-[var(--ink)] whitespace-nowrap"
         >
           <span aria-hidden="true" className="w-2 h-4 rounded-full rhetora-btn-gradient shrink-0" />
@@ -276,7 +253,7 @@ export function AppShell({
             </div>
 
             <Link
-              href="/lab"
+              to="/lab"
               onClick={() => setDrawerOpen(false)}
               className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-medium whitespace-nowrap transition-colors ${
                 isActive('/lab')
@@ -309,12 +286,10 @@ export function AppShell({
           return (
             <Link
               key={item.href}
-              href={item.href}
-              prefetch
-              onTouchStart={() => router.prefetch(item.href)}
-              onClick={() => handleNavStart(item.href)}
+              to={item.href}
+              onClick={() => handleNavStart()}
               className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium whitespace-nowrap transition-colors ${
-                active || pendingHref === item.href
+                active
                   ? 'text-[var(--accent)] font-semibold'
                   : 'text-[var(--ink-muted)]'
               }`}

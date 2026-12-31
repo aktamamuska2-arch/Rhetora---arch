@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
+import { Link } from 'react-router-dom';
 import {
   Activity,
   ArrowRight,
@@ -1227,7 +1227,7 @@ export function SettingsView() {
             </p>
           </div>
           <Link
-            href="/lab"
+            to="/lab"
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)] hover:underline whitespace-nowrap shrink-0"
           >
             <span>Buka Intelligence Lab</span>
