@@ -10,15 +10,17 @@ export async function POST(req: NextRequest) {
       questions?: Record<string, DecisionQuestionSpec>;
     };
 
+    const userApiKeyHeader = req.headers.get('x-rhetora-api-key')?.trim() || undefined;
+
     if (body.action === 'health') {
-      const health = await decisionProvider.healthCheck();
+      const health = await decisionProvider.healthCheck(userApiKeyHeader);
       return NextResponse.json(health, { status: health.available ? 200 : 503 });
     }
 
     const input = typeof body.input === 'string' ? body.input : '';
     const questions = body.questions && typeof body.questions === 'object' ? body.questions : {};
 
-    const result = await decisionProvider.evaluateBatch(input, questions);
+    const result = await decisionProvider.evaluateBatch(input, questions, undefined, userApiKeyHeader);
     return NextResponse.json(result);
   } catch (err) {
     if (err instanceof IntelligenceError) {

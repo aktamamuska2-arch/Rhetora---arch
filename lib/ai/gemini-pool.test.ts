@@ -24,6 +24,12 @@ import {
   parseClientKeyList,
 } from './tiers';
 import { classifyProviderPoolError } from './gateway';
+import {
+  GOOGLE_GEMINI_OFFICIAL_BASE_URL,
+  isGatewayProxyError,
+  isNetlifyGatewayUrl,
+  resolveGeminiBaseUrl,
+} from './gemini-client';
 
 // Synthetic test tokens built dynamically solely for format & rotation tests
 function makeSyntheticAqKey(suffix: string): string {
@@ -428,4 +434,87 @@ test('parseClientKeyList and joinClientKeyList deduplicate and cap at 6 keys', (
   assert.deepEqual(parsed, keys.slice(0, 6));
   assert.equal(joinClientKeyList(['', ...parsed, '']), keys.slice(0, 6).join('\n'));
 });
+
+test('resolveGeminiBaseUrl bypasses Netlify AI Gateway GOOGLE_GEMINI_BASE_URL for BYOK, Netlify runtime, and direct-only APIs', () => {
+  const netlifyGateway = 'https://my-site.netlify.app/.netlify/ai-gateway/v1';
+  const netlifyHost = 'https://ai-gateway.netlify.app/google';
+
+  assert.equal(isNetlifyGatewayUrl(netlifyGateway), true);
+  assert.equal(isNetlifyGatewayUrl(netlifyHost), true);
+  assert.equal(isNetlifyGatewayUrl('https://proxy.example.com/gemini'), false);
+
+  // BYOK always goes directly to Google's official endpoint
+  assert.equal(
+    resolveGeminiBaseUrl({
+      keySource: 'byok',
+      env: { GOOGLE_GEMINI_BASE_URL: 'https://proxy.example.com/gemini' },
+    }),
+    GOOGLE_GEMINI_OFFICIAL_BASE_URL
+  );
+
+  // Direct-only APIs (gemini-decision-2 / gemini-embedding-2) always bypass proxy env vars
+  assert.equal(
+    resolveGeminiBaseUrl({
+      keySource: 'server_env',
+      forceDirectBaseUrl: true,
+      env: { GOOGLE_GEMINI_BASE_URL: netlifyGateway },
+    }),
+    GOOGLE_GEMINI_OFFICIAL_BASE_URL
+  );
+
+  // Netlify runtime and Netlify gateway URLs are bypassed
+  assert.equal(
+    resolveGeminiBaseUrl({
+      keySource: 'server_env',
+      env: { NETLIFY: 'true', GOOGLE_GEMINI_BASE_URL: 'https://proxy.example.com/gemini' },
+    }),
+    GOOGLE_GEMINI_OFFICIAL_BASE_URL
+  );
+  assert.equal(
+    resolveGeminiBaseUrl({
+      keySource: 'server_env',
+      env: { GOOGLE_GEMINI_BASE_URL: netlifyGateway },
+    }),
+    GOOGLE_GEMINI_OFFICIAL_BASE_URL
+  );
+
+  // Real Google AI Studio key formats always use Google's direct endpoint
+  assert.equal(
+    resolveGeminiBaseUrl({
+      keySource: 'server_env',
+      keyFormat: 'aiza_token',
+      env: { GOOGLE_GEMINI_BASE_URL: 'https://proxy.example.com/gemini' },
+    }),
+    GOOGLE_GEMINI_OFFICIAL_BASE_URL
+  );
+
+  // Explicit non-Netlify HTTPS proxy still works for non-Google custom server tokens
+  assert.equal(
+    resolveGeminiBaseUrl({
+      keySource: 'server_env',
+      keyFormat: 'custom_token',
+      env: { GOOGLE_GEMINI_BASE_URL: 'https://proxy.example.com/gemini/' },
+    }),
+    'https://proxy.example.com/gemini'
+  );
+});
+
+test('parseProviderKeyPoolFromEnv supports GOOGLE_API_KEY fallback for Gemini on Netlify', () => {
+  const k = makeSyntheticAizaKey('netlify_google');
+  const pool = parseProviderKeyPoolFromEnv('gemini', {
+    GOOGLE_API_KEY: k,
+  });
+  assert.equal(pool.length, 1);
+  assert.equal(pool[0].format, 'aiza_token');
+  assert.equal(pool[0].apiKey, k);
+});
+
+test('Netlify AI Gateway unknown_model payload is detected as gateway proxy error and classified as model_access', () => {
+  const netlifyErr =
+    '400 API error occurred: Status 400 Body: {"error":{"message":"unable to find suitable provider for gemini/gemini-decision-2","request_id":"01MAP76CW01BRY0XEJAB9QSZ77","type":"bad_request","code":"unknown_model"}}';
+  assert.equal(isGatewayProxyError(netlifyErr), true);
+  assert.equal(isGatewayProxyError('429 RESOURCE_EXHAUSTED'), false);
+  assert.equal(classifyProviderPoolError(new Error(netlifyErr)).kind, 'model_access');
+});
+
 

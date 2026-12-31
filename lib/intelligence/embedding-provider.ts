@@ -1,9 +1,18 @@
-import { GoogleGenAI } from '@google/genai';
+import {
+  createGeminiClient,
+  isGatewayProxyError,
+  type GeminiKeySource,
+} from '@/lib/ai/gemini-client';
 import {
   getServerGeminiKeys,
   sharedGeminiPool,
   type PoolFailureKind,
 } from '@/lib/ai/gemini-pool';
+import {
+  parseUserSuppliedApiKeys,
+  sanitizeSecretFromText,
+  type PoolKeyEntry,
+} from '@/lib/ai/provider-pool';
 import {
   computeContentHash,
   EMBEDDING_MAX_INPUT_TOKENS,
@@ -29,19 +38,23 @@ export const DEFAULT_EMBEDDING_DIMENSION: EmbeddingDimension = 768;
 const EMBEDDING_API_VERSION = 'v1beta';
 const DEFAULT_EMBED_TIMEOUT_MS = 30_000;
 
-function isGeminiKeyPresent(): boolean {
-  return getServerGeminiKeys().length > 0;
+function resolveEmbeddingKeys(overrideApiKeys?: string): {
+  keys: PoolKeyEntry[];
+  source: GeminiKeySource;
+} {
+  const userKeys = parseUserSuppliedApiKeys(overrideApiKeys);
+  if (userKeys.length > 0) {
+    return { keys: userKeys, source: 'byok' };
+  }
+  return { keys: getServerGeminiKeys(), source: 'server_env' };
 }
 
-function createEmbeddingClient(apiKey: string): GoogleGenAI {
-  return new GoogleGenAI({
+function createEmbeddingClient(apiKey: string, keySource: GeminiKeySource) {
+  return createGeminiClient({
     apiKey,
     apiVersion: EMBEDDING_API_VERSION,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
+    keySource,
+    forceDirectBaseUrl: true,
   });
 }
 
@@ -54,7 +67,7 @@ function classifyEmbeddingPoolError(err: unknown): { kind: PoolFailureKind; mess
   if (lower.includes('api_key_invalid') || lower.includes('401') || lower.includes('permission_denied')) {
     return { kind: 'invalid_key', message: raw };
   }
-  if (lower.includes('403') || lower.includes('404') || lower.includes('not found')) {
+  if (lower.includes('403') || lower.includes('404') || lower.includes('not found') || isGatewayProxyError(raw)) {
     return { kind: 'model_access', message: raw };
   }
   if (lower.includes('timeout') || lower.includes('aborted') || lower.includes('503') || lower.includes('500')) {
@@ -63,9 +76,16 @@ function classifyEmbeddingPoolError(err: unknown): { kind: PoolFailureKind; mess
   return { kind: 'fatal', message: raw };
 }
 
-function normalizeEmbeddingError(err: unknown): IntelligenceError {
-  if (err instanceof IntelligenceError) return err;
-  const raw = err instanceof Error ? err.message : String(err);
+function normalizeEmbeddingError(err: unknown, activeKeys: PoolKeyEntry[] = []): IntelligenceError {
+  if (err instanceof IntelligenceError) {
+    return new IntelligenceError({
+      code: err.code,
+      status: err.status,
+      service: err.service,
+      message: sanitizeSecretFromText(err.message, activeKeys),
+    });
+  }
+  const raw = sanitizeSecretFromText(err instanceof Error ? err.message : String(err), activeKeys);
   const lower = raw.toLowerCase();
 
   if (lower.includes('timeout') || lower.includes('aborted')) {
@@ -84,6 +104,15 @@ function normalizeEmbeddingError(err: unknown): IntelligenceError {
       message: 'Kuota API Gemini Embedding 2 tercapai (429). Coba lagi beberapa saat.',
     });
   }
+  if (isGatewayProxyError(raw)) {
+    return new IntelligenceError({
+      code: 'PREVIEW_UNAVAILABLE',
+      status: 400,
+      service: 'embedding',
+      message:
+        'Permintaan gemini-embedding-2 terdeteksi melewati AI gateway/proxy (mis. Netlify AI Gateway) yang tidak mendukung model ini. Model ini wajib terhubung langsung ke Google Gemini Developer API (generativelanguage.googleapis.com, v1beta).',
+    });
+  }
   if (
     lower.includes('401') ||
     lower.includes('403') ||
@@ -94,7 +123,7 @@ function normalizeEmbeddingError(err: unknown): IntelligenceError {
       code: 'AUTH_ERROR',
       status: 403,
       service: 'embedding',
-      message: 'Kunci API Gemini ditolak untuk Embedding API (401/403).',
+      message: 'Kunci API Gemini ditolak untuk Embedding API (401/403). Pastikan memakai API key asli dari Google AI Studio.',
     });
   }
   if (lower.includes('404') || lower.includes('not found')) {
@@ -149,7 +178,8 @@ export class GeminiEmbedding2Provider implements EmbeddingProvider {
   private async embedSingleRaw(
     formattedInput: string,
     originalHashSource: string,
-    dimensions: EmbeddingDimension
+    dimensions: EmbeddingDimension,
+    overrideApiKeys?: string
   ): Promise<EmbeddingVectorResult> {
     if (!isAllowedDimension(dimensions)) {
       throw new IntelligenceError({
@@ -160,14 +190,14 @@ export class GeminiEmbedding2Provider implements EmbeddingProvider {
       });
     }
 
-    const keys = getServerGeminiKeys();
+    const { keys, source } = resolveEmbeddingKeys(overrideApiKeys);
     if (keys.length === 0) {
       throw new IntelligenceError({
         code: 'MISSING_KEY',
         status: 400,
         service: 'embedding',
         message:
-          'GEMINI_API_KEY belum tersedia di server. Tetapkan kunci melalui Settings > Secrets untuk memakai Gemini Embedding 2.',
+          'API key Gemini belum tersedia. Isi API key di Pengaturan Rhetora atau atur GEMINI_API_KEY / GOOGLE_API_KEY di environment server.',
       });
     }
 
@@ -180,7 +210,7 @@ export class GeminiEmbedding2Provider implements EmbeddingProvider {
         models: [this.model],
         classifyError: classifyEmbeddingPoolError,
         run: async (keyEntry) => {
-          const ai = createEmbeddingClient(keyEntry.apiKey);
+          const ai = createEmbeddingClient(keyEntry.apiKey, source);
           const res = await withTimeout(
             ai.models.embedContent({
               model: this.model,
@@ -216,14 +246,15 @@ export class GeminiEmbedding2Provider implements EmbeddingProvider {
         latencyMs: Date.now() - started,
       };
     } catch (err) {
-      throw normalizeEmbeddingError(err);
+      throw normalizeEmbeddingError(err, keys);
     }
   }
 
   async embedDocument(
     title: string,
     text: string,
-    dimensions: EmbeddingDimension = DEFAULT_EMBEDDING_DIMENSION
+    dimensions: EmbeddingDimension = DEFAULT_EMBEDDING_DIMENSION,
+    overrideApiKeys?: string
   ): Promise<EmbeddingVectorResult> {
     if (!text.trim()) {
       throw new IntelligenceError({
@@ -234,13 +265,14 @@ export class GeminiEmbedding2Provider implements EmbeddingProvider {
       });
     }
     const formatted = formatEmbeddingInput('search_document', text, title);
-    return this.embedSingleRaw(formatted, `${title}\n${text}`, dimensions);
+    return this.embedSingleRaw(formatted, `${title}\n${text}`, dimensions, overrideApiKeys);
   }
 
   async embedQuery(
     query: string,
     taskFormat: Exclude<EmbeddingTaskFormat, 'search_document'> = 'search_query',
-    dimensions: EmbeddingDimension = DEFAULT_EMBEDDING_DIMENSION
+    dimensions: EmbeddingDimension = DEFAULT_EMBEDDING_DIMENSION,
+    overrideApiKeys?: string
   ): Promise<EmbeddingVectorResult> {
     if (!query.trim()) {
       throw new IntelligenceError({
@@ -251,13 +283,14 @@ export class GeminiEmbedding2Provider implements EmbeddingProvider {
       });
     }
     const formatted = formatEmbeddingInput(taskFormat, query);
-    return this.embedSingleRaw(formatted, `${taskFormat}:${query}`, dimensions);
+    return this.embedSingleRaw(formatted, `${taskFormat}:${query}`, dimensions, overrideApiKeys);
   }
 
   async embedBatch(
     items: Array<{ title?: string; text: string }>,
     taskFormat: EmbeddingTaskFormat,
-    dimensions: EmbeddingDimension = DEFAULT_EMBEDDING_DIMENSION
+    dimensions: EmbeddingDimension = DEFAULT_EMBEDDING_DIMENSION,
+    overrideApiKeys?: string
   ): Promise<EmbeddingBatchResult> {
     if (!Array.isArray(items) || items.length === 0) {
       throw new IntelligenceError({
@@ -284,14 +317,14 @@ export class GeminiEmbedding2Provider implements EmbeddingProvider {
       });
     }
 
-    const keys = getServerGeminiKeys();
+    const { keys, source } = resolveEmbeddingKeys(overrideApiKeys);
     if (keys.length === 0) {
       throw new IntelligenceError({
         code: 'MISSING_KEY',
         status: 400,
         service: 'embedding',
         message:
-          'GEMINI_API_KEY belum tersedia di server. Tetapkan kunci melalui Settings > Secrets untuk memakai Gemini Embedding 2.',
+          'API key Gemini belum tersedia. Isi API key di Pengaturan Rhetora atau atur GEMINI_API_KEY / GOOGLE_API_KEY di environment server.',
       });
     }
 
@@ -311,7 +344,7 @@ export class GeminiEmbedding2Provider implements EmbeddingProvider {
         models: [this.model],
         classifyError: classifyEmbeddingPoolError,
         run: async (keyEntry) => {
-          const ai = createEmbeddingClient(keyEntry.apiKey);
+          const ai = createEmbeddingClient(keyEntry.apiKey, source);
           const res = await withTimeout(
             ai.models.embedContent({
               model: this.model,
@@ -370,13 +403,14 @@ export class GeminiEmbedding2Provider implements EmbeddingProvider {
         totalLatencyMs: elapsed,
       };
     } catch (err) {
-      throw normalizeEmbeddingError(err);
+      throw normalizeEmbeddingError(err, keys);
     }
   }
 
-  async healthCheck(): Promise<EmbeddingHealthResult> {
+  async healthCheck(overrideApiKeys?: string): Promise<EmbeddingHealthResult> {
     const checkedAt = new Date().toISOString();
-    if (!isGeminiKeyPresent()) {
+    const { keys } = resolveEmbeddingKeys(overrideApiKeys);
+    if (keys.length === 0) {
       return {
         available: false,
         configured: false,
@@ -384,7 +418,7 @@ export class GeminiEmbedding2Provider implements EmbeddingProvider {
         apiVersion: EMBEDDING_API_VERSION,
         dimensions: DEFAULT_EMBEDDING_DIMENSION,
         errorCode: 'MISSING_KEY',
-        message: 'GEMINI_API_KEY belum dikonfigurasi pada server.',
+        message: 'API key Gemini belum dikonfigurasi (isi di Pengaturan atau env GEMINI_API_KEY / GOOGLE_API_KEY).',
         checkedAt,
       };
     }
@@ -392,7 +426,8 @@ export class GeminiEmbedding2Provider implements EmbeddingProvider {
       const probe = await this.embedQuery(
         'academic reading comprehension inference check',
         'search_query',
-        DEFAULT_EMBEDDING_DIMENSION
+        DEFAULT_EMBEDDING_DIMENSION,
+        overrideApiKeys
       );
       return {
         available: true,
@@ -405,7 +440,7 @@ export class GeminiEmbedding2Provider implements EmbeddingProvider {
         checkedAt,
       };
     } catch (err) {
-      const normalized = normalizeEmbeddingError(err);
+      const normalized = normalizeEmbeddingError(err, keys);
       return {
         available: false,
         configured: true,

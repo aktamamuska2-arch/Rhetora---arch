@@ -25,8 +25,10 @@ export async function POST(req: NextRequest) {
       items?: Array<{ title?: string; text: string }>;
     };
 
+    const userApiKeyHeader = req.headers.get('x-rhetora-api-key')?.trim() || undefined;
+
     if (body.action === 'health') {
-      const health = await embeddingProvider.healthCheck();
+      const health = await embeddingProvider.healthCheck(userApiKeyHeader);
       return NextResponse.json(health, { status: health.available ? 200 : 503 });
     }
 
@@ -40,7 +42,7 @@ export async function POST(req: NextRequest) {
           ? body.taskFormat
           : 'search_document';
       const items = Array.isArray(body.items) ? body.items : [];
-      const batchRes = await embeddingProvider.embedBatch(items, taskFormat, dim);
+      const batchRes = await embeddingProvider.embedBatch(items, taskFormat, dim, userApiKeyHeader);
       return NextResponse.json(batchRes);
     }
 
@@ -48,7 +50,8 @@ export async function POST(req: NextRequest) {
       const res = await embeddingProvider.embedDocument(
         typeof body.title === 'string' ? body.title : '',
         typeof body.text === 'string' ? body.text : '',
-        dim
+        dim,
+        userApiKeyHeader
       );
       return NextResponse.json(res);
     }
@@ -62,7 +65,8 @@ export async function POST(req: NextRequest) {
     const res = await embeddingProvider.embedQuery(
       typeof body.text === 'string' ? body.text : '',
       queryFormat,
-      dim
+      dim,
+      userApiKeyHeader
     );
     return NextResponse.json(res);
   } catch (err) {

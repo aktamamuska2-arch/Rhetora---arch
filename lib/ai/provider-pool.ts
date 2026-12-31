@@ -118,6 +118,10 @@ export function parseProviderKeyPoolFromEnv(
     rawCandidates.push(...splitTokens(env[`${prefix}_API_KEY_${i}`]));
   }
 
+  if (provider === 'gemini') {
+    rawCandidates.push(...splitTokens(env.GOOGLE_API_KEY));
+  }
+
   const seen = new Set<string>();
   const entries: PoolKeyEntry[] = [];
 

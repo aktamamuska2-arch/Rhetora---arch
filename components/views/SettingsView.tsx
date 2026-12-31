@@ -428,9 +428,13 @@ export function SettingsView() {
     try {
       const endpoint =
         service === 'decision' ? '/api/intelligence/decision' : '/api/intelligence/embed';
+      const geminiKeyHeader = formatApiKeyHeader(aiSettings.clientApiKeys?.gemini);
       const res = await fetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(geminiKeyHeader ? { 'x-rhetora-api-key': geminiKeyHeader } : {}),
+        },
         body: JSON.stringify({ action: 'health' }),
       });
       const data = (await res.json()) as {

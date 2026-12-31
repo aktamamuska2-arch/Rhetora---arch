@@ -1,9 +1,18 @@
-import { GoogleGenAI } from '@google/genai';
+import {
+  createGeminiClient,
+  isGatewayProxyError,
+  type GeminiKeySource,
+} from '@/lib/ai/gemini-client';
 import {
   getServerGeminiKeys,
   sharedGeminiPool,
   type PoolFailureKind,
 } from '@/lib/ai/gemini-pool';
+import {
+  parseUserSuppliedApiKeys,
+  sanitizeSecretFromText,
+  type PoolKeyEntry,
+} from '@/lib/ai/provider-pool';
 import {
   IntelligenceError,
   type ChoiceAnswer,
@@ -29,15 +38,23 @@ export function isGeminiKeyPresent(): boolean {
   return getServerGeminiKeys().length > 0;
 }
 
-function createDecisionsClient(apiKey: string): GoogleGenAI {
-  return new GoogleGenAI({
+function resolveDecisionKeys(overrideApiKeys?: string): {
+  keys: PoolKeyEntry[];
+  source: GeminiKeySource;
+} {
+  const userKeys = parseUserSuppliedApiKeys(overrideApiKeys);
+  if (userKeys.length > 0) {
+    return { keys: userKeys, source: 'byok' };
+  }
+  return { keys: getServerGeminiKeys(), source: 'server_env' };
+}
+
+function createDecisionsClient(apiKey: string, keySource: GeminiKeySource) {
+  return createGeminiClient({
     apiKey,
     apiVersion: DECISIONS_API_VERSION,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
+    keySource,
+    forceDirectBaseUrl: true,
   });
 }
 
@@ -50,8 +67,15 @@ function classifyDecisionPoolError(err: unknown): { kind: PoolFailureKind; messa
   if (lower.includes('api_key_invalid') || lower.includes('401')) {
     return { kind: 'invalid_key', message: raw };
   }
-  // Preview access (403/404) is scoped only to gemini-decision-2 so standard text tiers on the key remain healthy.
-  if (lower.includes('403') || lower.includes('permission_denied') || lower.includes('404') || lower.includes('not_found') || lower.includes('not found')) {
+  // Preview access (403/404) or gateway unknown_model is scoped only to gemini-decision-2 so standard text tiers on the key remain healthy.
+  if (
+    lower.includes('403') ||
+    lower.includes('permission_denied') ||
+    lower.includes('404') ||
+    lower.includes('not_found') ||
+    lower.includes('not found') ||
+    isGatewayProxyError(raw)
+  ) {
     return { kind: 'model_access', message: raw };
   }
   if (lower.includes('timeout') || lower.includes('aborted') || lower.includes('503') || lower.includes('500')) {
@@ -134,9 +158,16 @@ export function validateDecisionRequest(
   return { valid: true };
 }
 
-function normalizeDecisionError(err: unknown): IntelligenceError {
-  if (err instanceof IntelligenceError) return err;
-  const raw = err instanceof Error ? err.message : String(err);
+function normalizeDecisionError(err: unknown, activeKeys: PoolKeyEntry[] = []): IntelligenceError {
+  if (err instanceof IntelligenceError) {
+    return new IntelligenceError({
+      code: err.code,
+      status: err.status,
+      service: err.service,
+      message: sanitizeSecretFromText(err.message, activeKeys),
+    });
+  }
+  const raw = sanitizeSecretFromText(err instanceof Error ? err.message : String(err), activeKeys);
   const lower = raw.toLowerCase();
 
   if (lower.includes('timeout') || lower.includes('aborted')) {
@@ -153,7 +184,16 @@ function normalizeDecisionError(err: unknown): IntelligenceError {
       status: 429,
       service: 'decision',
       message:
-        'Kuota Decisions API (Preview) tercapai (429). Tunggu beberapa saat atau periksa kuota di Settings > Secrets.',
+        'Kuota Decisions API (Preview) tercapai (429). Tunggu beberapa saat atau periksa kuota API key Gemini kamu.',
+    });
+  }
+  if (isGatewayProxyError(raw)) {
+    return new IntelligenceError({
+      code: 'PREVIEW_UNAVAILABLE',
+      status: 400,
+      service: 'decision',
+      message:
+        'Permintaan gemini-decision-2 terdeteksi melewati AI gateway/proxy (mis. Netlify AI Gateway) yang tidak mendukung model ini. Model ini wajib terhubung langsung ke Google Gemini Developer API (generativelanguage.googleapis.com, v1beta) dengan API key Google AI Studio.',
     });
   }
   if (
@@ -167,7 +207,7 @@ function normalizeDecisionError(err: unknown): IntelligenceError {
       status: 403,
       service: 'decision',
       message:
-        'Kredensial saat ini ditolak untuk Decisions API (401/403). Periksa apakah kunci di Settings > Secrets memiliki akses Preview gemini-decision-2.',
+        'Kredensial saat ini ditolak untuk Decisions API (401/403). Pastikan API key asli dari Google AI Studio memiliki akses Preview gemini-decision-2.',
     });
   }
   if (lower.includes('404') || lower.includes('not found') || lower.includes('not_found')) {
@@ -271,7 +311,8 @@ export class GeminiDecision2Provider implements DecisionProvider {
   async evaluateBatch(
     input: string,
     questions: Record<string, DecisionQuestionSpec>,
-    timeoutMs = DEFAULT_DECISION_TIMEOUT_MS
+    timeoutMs = DEFAULT_DECISION_TIMEOUT_MS,
+    overrideApiKeys?: string
   ): Promise<DecisionEvaluationResult> {
     const validation = validateDecisionRequest(input, questions);
     if (!validation.valid) {
@@ -283,14 +324,14 @@ export class GeminiDecision2Provider implements DecisionProvider {
       });
     }
 
-    const keys = getServerGeminiKeys();
+    const { keys, source } = resolveDecisionKeys(overrideApiKeys);
     if (keys.length === 0) {
       throw new IntelligenceError({
         code: 'MISSING_KEY',
         status: 400,
         service: 'decision',
         message:
-          'GEMINI_API_KEY belum tersedia di server. Tetapkan kunci melalui Settings > Secrets untuk menguji Gemini Decision 2.',
+          'API key Gemini belum tersedia. Isi API key di Pengaturan Rhetora atau atur GEMINI_API_KEY / GOOGLE_API_KEY di environment server.',
       });
     }
 
@@ -302,7 +343,7 @@ export class GeminiDecision2Provider implements DecisionProvider {
         models: [this.model],
         classifyError: classifyDecisionPoolError,
         run: async (keyEntry) => {
-          const ai = createDecisionsClient(keyEntry.apiKey);
+          const ai = createDecisionsClient(keyEntry.apiKey, source);
           const result = await withTimeout(
             ai.decisions.create({
               model: this.model,
@@ -356,12 +397,17 @@ export class GeminiDecision2Provider implements DecisionProvider {
         evaluatedAt: new Date().toISOString(),
       };
     } catch (err) {
-      throw normalizeDecisionError(err);
+      throw normalizeDecisionError(err, keys);
     }
   }
 
-  async evaluateYesNo(input: string, key: string, spec: NoulQuestionSpec) {
-    const res = await this.evaluateBatch(input, { [key]: spec });
+  async evaluateYesNo(
+    input: string,
+    key: string,
+    spec: NoulQuestionSpec,
+    overrideApiKeys?: string
+  ) {
+    const res = await this.evaluateBatch(input, { [key]: spec }, DEFAULT_DECISION_TIMEOUT_MS, overrideApiKeys);
     const ans = res.answers[key];
     if (!ans || ans.type !== 'noul') {
       throw new IntelligenceError({
@@ -402,16 +448,17 @@ export class GeminiDecision2Provider implements DecisionProvider {
     return { answer: ans as ScoreAnswer, latencyMs: res.latencyMs, usage: res.usage };
   }
 
-  async healthCheck(): Promise<DecisionHealthResult> {
+  async healthCheck(overrideApiKeys?: string): Promise<DecisionHealthResult> {
     const checkedAt = new Date().toISOString();
-    if (!isGeminiKeyPresent()) {
+    const { keys } = resolveDecisionKeys(overrideApiKeys);
+    if (keys.length === 0) {
       return {
         available: false,
         configured: false,
         model: this.model,
         apiVersion: this.apiVersion,
         errorCode: 'MISSING_KEY',
-        message: 'GEMINI_API_KEY belum dikonfigurasi pada server.',
+        message: 'API key Gemini belum dikonfigurasi (isi di Pengaturan atau env GEMINI_API_KEY / GOOGLE_API_KEY).',
         checkedAt,
       };
     }
@@ -426,7 +473,8 @@ export class GeminiDecision2Provider implements DecisionProvider {
             true_description: 'A boiling temperature is explicitly stated.',
             false_description: 'No boiling temperature is mentioned.',
           },
-        }
+        },
+        overrideApiKeys
       );
       return {
         available: true,
@@ -438,7 +486,7 @@ export class GeminiDecision2Provider implements DecisionProvider {
         checkedAt,
       };
     } catch (err) {
-      const normalized = normalizeDecisionError(err);
+      const normalized = normalizeDecisionError(err, keys);
       return {
         available: false,
         configured: true,

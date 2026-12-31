@@ -1,4 +1,8 @@
-import { GoogleGenAI } from '@google/genai';
+import {
+  createGeminiClient,
+  isGatewayProxyError,
+  type GeminiKeySource,
+} from './gemini-client';
 import { validateExternalEndpointUrl } from '@/lib/rhetora/url-safety';
 import {
   getProviderPool,
@@ -11,7 +15,7 @@ import {
   type PoolFailureKind,
   type PoolKeyEntry,
 } from './provider-pool';
-import { normalizeFailoverModels, resolveGeminiModelForTask } from './tiers';
+import { normalizeFailoverModels, resolveGeminiModelForTask, type KeyTokenFormat } from './tiers';
 import { AIGatewayError, type ProviderRequestOptions, type ProviderTextResponse } from './types';
 
 const DEFAULT_TIMEOUT_MS = 45_000;
@@ -20,11 +24,16 @@ export function isGeminiServerConfigured(): boolean {
   return getServerProviderKeys('gemini').length > 0;
 }
 
-function createGeminiClientForKey(apiKey: string): GoogleGenAI {
-  return new GoogleGenAI({
+function createGeminiClientForKey(
+  apiKey: string,
+  keySource: GeminiKeySource,
+  keyFormat: KeyTokenFormat
+) {
+  return createGeminiClient({
     apiKey,
     apiVersion: 'v1beta',
-    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    keySource,
+    keyFormat,
   });
 }
 
@@ -86,7 +95,8 @@ export function classifyProviderPoolError(err: unknown): { kind: PoolFailureKind
     lower.includes('404') ||
     lower.includes('not_found') ||
     lower.includes('not found') ||
-    lower.includes('model_not_found')
+    lower.includes('model_not_found') ||
+    isGatewayProxyError(raw)
   ) {
     return { kind: 'model_access', message: raw };
   }
@@ -206,6 +216,18 @@ function normalizeUpstreamError(
       message: `Batas kuota (429/402) tercapai pada seluruh slot API key untuk ${provider}. Tunggu sebentar atau tambah key/model cadangan.`,
     });
   }
+  if (isGatewayProxyError(rawMessage)) {
+    return new AIGatewayError({
+      code: 'UPSTREAM_ERROR',
+      provider,
+      status: 400,
+      attemptsTrace,
+      message:
+        provider === 'gemini'
+          ? 'Permintaan Gemini diarahkan ke gateway/proxy yang tidak mengenali model ini (mis. Netlify AI Gateway / GOOGLE_GEMINI_BASE_URL). Gunakan API key Google AI Studio langsung dan hapus variabel GOOGLE_GEMINI_BASE_URL yang bentrok.'
+          : `Model tidak dikenali oleh gateway/proxy tujuan: ${rawMessage.slice(0, 200)}`,
+    });
+  }
   if (
     lower.includes('401') ||
     lower.includes('403') ||
@@ -218,7 +240,10 @@ function normalizeUpstreamError(
       provider,
       status: 401,
       attemptsTrace,
-      message: `API key ${provider} tidak valid atau ditolak. Periksa kembali API key dan Base URL kamu.`,
+      message:
+        provider === 'gemini'
+          ? 'API key Gemini tidak valid atau ditolak. Pastikan memakai API key asli dari Google AI Studio (awalan AIza... atau AQ...) dan bukan token proxy/Netlify AI Gateway.'
+          : `API key ${provider} tidak valid atau ditolak. Periksa kembali API key dan Base URL kamu.`,
     });
   }
 
@@ -233,7 +258,7 @@ function normalizeUpstreamError(
 
 async function callGeminiAdapter(opts: ProviderRequestOptions): Promise<ProviderTextResponse> {
   const started = Date.now();
-  const { keys } = resolveCallKeys('gemini', opts.overrideApiKeys);
+  const { keys, source } = resolveCallKeys('gemini', opts.overrideApiKeys);
   if (keys.length === 0) {
     throw new AIGatewayError({
       code: 'MISSING_KEY',
@@ -267,7 +292,7 @@ async function callGeminiAdapter(opts: ProviderRequestOptions): Promise<Provider
       strategy: opts.poolStrategy ?? 'priority',
       classifyError: classifyProviderPoolError,
       run: async (keyEntry, activeModel) => {
-        const ai = createGeminiClientForKey(keyEntry.apiKey);
+        const ai = createGeminiClientForKey(keyEntry.apiKey, source, keyEntry.format);
         const interaction = await withTimeout(
           ai.interactions.create({
             model: activeModel,
